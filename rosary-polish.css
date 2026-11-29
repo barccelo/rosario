@@ -102,23 +102,24 @@
 .litany-wheel .wheel-response{color:#b58d50!important}
 .dark .litany-wheel .wheel-response{color:#dfbf85!important}
 .litany-wheel .wheel-response .verse-mark,.litany-wheel .wheel-main .verse-mark{
-  /* La marca es un indicador discreto, no otro encabezado. */
-  font-size:clamp(17px,calc(var(--rosary-font-size,23px) * .78),21px)!important;
-  line-height:1.15!important;
+  /* V./R. son marcas de lectura, no encabezados: menos peso óptico. */
+  font-size:clamp(13px,calc(var(--rosary-font-size,23px) * .66),17px)!important;
+  font-weight:400!important;
+  line-height:1.1!important;
   clip-path:none!important;
 }
-/* Los signos ℣. y ℟. son más pequeños y están alineados al centro
-   vertical de su propio texto, también cuando éste ocupa varias líneas.
-   Mantener dos columnas permite aprovechar todo el ancho del recuadro. */
+/* Centrado óptico: el mismo espacio a izquierda y derecha. La
+   tercera columna vacía contrapesa las marcas V./R. y alinea el texto
+   con el contador, incluso en invocaciones de varias líneas. */
 .immersive-prayer .litany-wheel .wheel-main,
 .immersive-prayer .litany-wheel .wheel-response{
   display:grid!important;
-  grid-template-columns:25px minmax(0,1fr)!important;
+  grid-template-columns:18px minmax(0,1fr) 18px!important;
   align-items:center!important;
   justify-items:stretch!important;
   width:100%!important;
   min-width:0!important;
-  column-gap:8px!important;
+  column-gap:4px!important;
 }
 .immersive-prayer .litany-wheel .wheel-main .verse-mark,
 .immersive-prayer .litany-wheel .wheel-response .verse-mark{
@@ -138,7 +139,7 @@
   max-width:none!important;
   width:100%!important;
   text-align:center!important;
-  text-wrap:pretty;
+  text-wrap:balance;
   overflow-wrap:break-word;
 }
 .immersive-prayer .litany-wheel .wheel-side{

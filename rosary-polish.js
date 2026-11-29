@@ -7,7 +7,7 @@
     if (!prayer || !reading) return;
     const sheet = document.createElement('link');
     sheet.rel = 'stylesheet';
-    sheet.href = 'rosary-polish.css?v=20261127-2';
+    sheet.href = 'rosary-polish.css?v=20261128-5';
     document.head.append(sheet);
 
     state.textScale = Number.isFinite(Number(state.textScale)) ?
