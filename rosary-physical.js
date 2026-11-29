@@ -643,6 +643,12 @@
         const closingLoopTransition=goingForward&&
           selected.type==='loop'&&bead===0&&lastPhysicalBead===54&&
           prayerStep?.m===4;
+        // La tercera cuenta grande (22) debe completar el recorrido
+        // superior desde la décima Avemaría de la segunda decena (21).
+        // No repartir esos últimos píxeles entre el misterio y el
+        // primer Avemaría de la tercera decena.
+        const upperTurnArrival=goingForward&&
+          selected.type==='loop'&&bead===22&&lastPhysicalBead===21;
         const currentTop=viewport.scrollTop;
         // Recuperar la cuenta fuera de pantalla incluso cuando no hubo
         // pointerdown previo; no limitar el salto a 90–176 px por avance.
@@ -697,15 +703,14 @@
           // El primer paso recorre el resto de la cadena; los demás
           // permanecen estables, sin regresos al punto medio.
           target=finalTop;
-        }else if(goingForward&&bead>=24&&bead<=28&&
-                 lastPhysicalBead===bead-1){
-          // La curva superior comienza sobre los dos extremos y está
-          // a sólo ~35 px del borde con scrollTop=0. El seguimiento
-          // previo se detenía a ~50 px y recortaba el arco.
-          // Revelarlo gradualmente entre 24–27 y conservarlo al girar
-          // de la rama izquierda a la derecha (28).
-          const beadGap=positions[26].y-positions[27].y;
-          target=Math.min(previous,Math.max(0,27-bead)*beadGap);
+        }else if(goingForward&&selected.type==='loop'&&
+                 bead>=22&&bead<=28&&
+                 (lastPhysicalBead===bead-1||lastPhysicalBead===bead)){
+          // Llegar al límite superior completo al seleccionar la tercera
+          // cuenta grande; mantenerlo fijo durante sus varias oraciones,
+          // la primera Avemaría y el giro del arco (hasta la cuenta 28).
+          // No invertir la dirección ni efectuar un ajuste residual.
+          target=0;
         }else if(sequential&&!keepFinalFraming&&
                   (selected.type==='intro'&&selected.phase==='opening'||
                    selected.type==='loop'&&bead>=0&&bead<=FRONT_END)){
@@ -750,7 +755,8 @@
         }
         target=clamp(target);
         if(sequential&&!restoreActiveBead&&!keepFinalFraming&&
-           !closingLoopTransition&&!atFifthClosingBead){
+           !closingLoopTransition&&!atFifthClosingBead&&
+           !upperTurnArrival){
           // Límite exclusivamente para los movimientos AUTOMÁTICOS
           // entre oraciones adyacentes. No modifica el swipe manual.
           // Más corto junto a la unión inferior; el encuadre final
