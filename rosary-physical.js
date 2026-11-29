@@ -104,8 +104,8 @@
     let autoFollowTarget=null;
     let displacedManually=false;
     const launchPrayerIndex=state.index;
-    // Con progreso guardado, la animación empieza SIEMPRE desde la cruz.
-    // La primera orden de avance sólo enfoca la cuenta de la oración actual.
+    // Con progreso guardado, la animación empieza desde la cruz.
+    // El primer avance enfocará la NUEVA oración sin consumir el toque.
     let resumeAtCrossPending=launchPrayerIndex>0&&launchPrayerIndex<steps.length;
     let animateResumeFollow=false;
     let initialFramePending=true;
@@ -481,11 +481,12 @@
       }
       return{type:'cross',phase:'opening',y:CROSS_Y,completed:0};
     }
-    // Se llama desde advance() antes de cambiar el índice guardado.
-    // El primer toque enfoca la oración actual; el siguiente ya avanza.
+    // Preparar el encuadre antes de avanzar, sin pintar la oración
+    // anterior ni consumir el primer toque tras una actualización.
+    // El render() inmediato de advance() enfoca el NUEVO paso.
     window.rosarioPhysicalResumeFromCross=()=>{
       if(!resumeAtCrossPending||state.rosaryViewLayout!=='physical')
-        return false;
+        return;
       resumeAtCrossPending=false;
       initialFramePending=false;
       initialFrameAnchored=false;
@@ -495,8 +496,6 @@
       animateResumeFollow=true;
       beforeMode='';
       beforeIndex=-1;
-      paint();
-      return true;
     };
     function paint(){
       if(resumeAtCrossPending&&state.index!==launchPrayerIndex){

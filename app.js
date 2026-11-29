@@ -126,7 +126,16 @@ function rosarioHaptic(fromIndex){
     rosarioVibrate(window.rosarioGetHapticPattern('normal'));
   }
 }
-function advance(){if(window.rosarioPhysicalResumeFromCross?.())return;if(state.index>=steps.length)return;const previousIndex=state.index;state.index++;rosarioHaptic(previousIndex);render()}
+function advance(){
+  if(state.index>=steps.length)return;
+  // Al reabrir con progreso guardado, el primer toque recupera
+  // el encuadre Y avanza la oración; ya no consume un toque extra.
+  window.rosarioPhysicalResumeFromCross?.();
+  const previousIndex=state.index;
+  state.index++;
+  rosarioHaptic(previousIndex);
+  render();
+}
 function show(html){const modal=$('modal');$('modalContent').innerHTML=html;if(!modal.open)modal.showModal();modal.scrollTop=0;requestAnimationFrame(()=>{if(modal.open)modal.scrollTop=0;})}$('modal').querySelector('.close').onclick=()=>$('modal').close();$('modal').onclick=e=>{if(e.target===$('modal'))$('modal').close()};$('next').onclick=advance;$('back').onclick=()=>{if(state.index>0){state.index--;rosarioHaptic();render()}};$('restart').onclick=reset;
 function reset(){
   window.rosarioEnsureDailyProgress?.();
