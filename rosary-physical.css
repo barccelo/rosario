@@ -109,18 +109,17 @@ body.dark .physical-path{
    mantiene el halo más destacado. También incluye el colgante. */
 .physical-path .physical-bead.is-complete .halo{opacity:.52}
 .physical-path .physical-bead.active .halo{opacity:.75}
-/* Reutilizar la MISMA cuenta requiere una respuesta perceptible
-   incluso con «Sin transición» o «Reducir movimiento»: el brillo baja
-   y se recupera, sin desplazamientos ni ampliaciones decorativas.
-   Iluminar también el aro evita que el pulso del halo, de por sí suave,
-   sea imperceptible en temas de poco contraste. */
+/* Reutilizar una cuenta para la oración siguiente produce un pulso
+   de luz muy tenue: el halo y el aro se iluminan ligeramente y regresan
+   a su brillo normal. Mantiene color, tamaño y geometría; no oscurece
+   ni agrega anillos. Funciona también sin transiciones de texto. */
 @keyframes rosario-halo-refill{
   0%,100%{opacity:.75}
-  35%{opacity:.12}
+  42%{opacity:.83}
 }
 @keyframes rosario-ring-refill{
   0%,100%{filter:brightness(1)}
-  35%{filter:brightness(.60)}
+  42%{filter:brightness(1.07)}
 }
 .physical-path .physical-bead.is-reused .halo{
   animation:rosario-halo-refill .62s ease-in-out both!important;
