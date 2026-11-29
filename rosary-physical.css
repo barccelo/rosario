@@ -110,16 +110,16 @@ body.dark .physical-path{
 .physical-path .physical-bead.is-complete .halo{opacity:.52}
 .physical-path .physical-bead.active .halo{opacity:.75}
 /* Reutilizar una cuenta para la oración siguiente produce un pulso
-   de luz muy tenue: el halo y el aro se iluminan ligeramente y regresan
+   de luz moderada: el halo y el aro se iluminan discretamente y regresan
    a su brillo normal. Mantiene color, tamaño y geometría; no oscurece
    ni agrega anillos. Funciona también sin transiciones de texto. */
 @keyframes rosario-halo-refill{
   0%,100%{opacity:.75}
-  42%{opacity:.83}
+  42%{opacity:.91}
 }
 @keyframes rosario-ring-refill{
   0%,100%{filter:brightness(1)}
-  42%{filter:brightness(1.07)}
+  42%{filter:brightness(1.14)}
 }
 .physical-path .physical-bead.is-reused .halo{
   animation:rosario-halo-refill .62s ease-in-out both!important;
