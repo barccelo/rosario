@@ -59,8 +59,13 @@
     return button;
   };
   const nativeDownload=(asset)=>{
+    // Dos fuentes independientes (WebView y Android nativo) pueden
+    // confirmar el mismo Release: no duplicar ni reiniciar el aviso.
+    if(document.getElementById('rosaryUpdateNotice')?.dataset.releaseTag===asset.tag)
+      return;
     const notice=createNotice('Rosario '+asset.tag+' disponible',
       'Hay una nueva versión. Descárgala y decide cuándo instalarla.');
+    notice.root.dataset.releaseTag=asset.tag;
     const button=addButton(notice.actions,'Descargar APK',()=>{
       try{
         if(!window.RosarioAndroid.downloadUpdate(asset.url,asset.tag))
@@ -192,15 +197,32 @@
       clearTimeout(timeout);
     }
   };
+  // Disparador automático independiente del evento de visibilidad:
+  // MainActivity llama a éste al volver al primer plano.
+  window.rosarioAutomaticUpdateCheck=()=>{
+    if(Date.now()-lastCheckAt>=12000)checkUpdates();
+  };
+  // Android también consulta GitHub directamente para que el aviso no
+  // dependa del resultado de fetch() dentro de WebView.
+  window.rosarioNativeReleaseAvailable=(tag,url)=>{
+    if(!isNative)return;
+    const asset={tag:String(tag||''),url:String(url||'')};
+    const expected='https://github.com/barccelo/rosario/releases/download/'+
+      asset.tag+'/Rosario-'+asset.tag+'.apk';
+    if(!/^v\d+\.\d+\.\d+$/.test(asset.tag)||asset.url!==expected)return;
+    try{
+      const installed=window.RosarioAndroid.getAppVersion();
+      if(compare(asset.tag,installed)>0)nativeDownload(asset);
+    }catch{}
+  };
   window.rosarioCheckUpdates=()=>checkUpdates({manual:true});
   document.addEventListener('DOMContentLoaded',()=>{
     if(!isNative&&isAndroid)webOffer();
     checkUpdates();
-    // Una app ya abierta no repite DOMContentLoaded al regresar a primer
-    // plano. Comprobar como máximo una vez por hora, sin sondeo continuo.
+    // Además de la llamada del sistema Android, cubrir WebView que
+    // sí emite visibilitychange. Sólo limitar comprobaciones duplicadas.
     if(isNative)document.addEventListener('visibilitychange',()=>{
-      if(!document.hidden&&Date.now()-lastCheckAt>=3600000)
-        checkUpdates();
+      if(!document.hidden)window.rosarioAutomaticUpdateCheck();
     });
   },{once:true});
 

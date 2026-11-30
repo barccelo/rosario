@@ -9,6 +9,13 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import java.io.File;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Vibrator;
@@ -53,6 +60,82 @@ public final class MainActivity extends Activity {
     private static final String UPDATE_DOWNLOAD_ID = "download_id";
     private static final String UPDATE_DOWNLOAD_TAG = "download_tag";
     private static final String APK_MIME = "application/vnd.android.package-archive";
+    private static final String GITHUB_RELEASE_API =
+            "https://api.github.com/repos/barccelo/rosario/releases/latest";
+    // Android reabre la Activity sin volver a cargar la página; por eso
+    // el chequeo no puede depender sólo de DOMContentLoaded o visibilitychange.
+    private boolean updatePageReady = false;
+    private boolean updateCheckRunning = false;
+    private long updateLastCheckAt = 0L;
+
+    /** Consulta GitHub Releases directamente desde Android y publica el
+     * resultado en la WebView. La consulta JS es un respaldo independiente:
+     * si WebView bloquea CORS no se pierde el aviso automático. */
+    private void checkGitHubReleaseAutomatically() {
+        if (webView == null || !updatePageReady || updateCheckRunning ||
+                System.currentTimeMillis() - updateLastCheckAt < 12000L) return;
+        updateCheckRunning = true;
+        updateLastCheckAt = System.currentTimeMillis();
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(GITHUB_RELEASE_API).openConnection();
+                connection.setRequestMethod("GET");
+                connection.setRequestProperty("Accept", "application/vnd.github+json");
+                connection.setRequestProperty("User-Agent", "Rosario-Android-UpdateCheck");
+                connection.setConnectTimeout(8500);
+                connection.setReadTimeout(8500);
+                if (connection.getResponseCode() != HttpURLConnection.HTTP_OK)
+                    throw new java.io.IOException("GitHub release unavailable");
+                StringBuilder body = new StringBuilder();
+                try (BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(connection.getInputStream(),
+                                StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        body.append(line);
+                        if (body.length() > 200000)
+                            throw new java.io.IOException("Release payload too large");
+                    }
+                }
+                JSONObject release = new JSONObject(body.toString());
+                String tag = release.optString("tag_name", "");
+                if (!tag.matches("v[0-9]+\\.[0-9]+\\.[0-9]+") ||
+                        release.optBoolean("draft", true) ||
+                        release.optBoolean("prerelease", true))
+                    throw new java.io.IOException("No signed stable release");
+                String name = "Rosario-" + tag + ".apk";
+                String expected = "https://github.com/barccelo/rosario/releases/download/"
+                        + tag + "/" + name;
+                JSONArray assets = release.optJSONArray("assets");
+                boolean available = false;
+                if (assets != null) for (int i = 0; i < assets.length(); i++) {
+                    JSONObject asset = assets.optJSONObject(i);
+                    if (asset != null &&
+                            name.equals(asset.optString("name")) &&
+                            "uploaded".equals(asset.optString("state")) &&
+                            expected.equals(asset.optString("browser_download_url"))) {
+                        available = true;
+                        break;
+                    }
+                }
+                if (!available) throw new java.io.IOException("APK not uploaded");
+                final String script = "window.rosarioNativeReleaseAvailable&&" +
+                        "window.rosarioNativeReleaseAvailable(" +
+                        JSONObject.quote(tag) + "," + JSONObject.quote(expected) + ")";
+                runOnUiThread(() -> {
+                    updateCheckRunning = false;
+                    if (webView != null && updatePageReady)
+                        webView.evaluateJavascript(script, null);
+                });
+            } catch (Exception ignored) {
+                // La comprobación de JavaScript sigue disponible como respaldo.
+                runOnUiThread(() -> updateCheckRunning = false);
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }, "Rosario-GitHub-Updates").start();
+    }
 
     // Los patrones de un pulso se reproducen con un único tramo
     // continuo de vibración. Nunca insertar una pausa artificial: algunos
@@ -541,6 +624,8 @@ public final class MainActivity extends Activity {
                 // instalar sus controles. Sin esto el botón de pantalla
                 // completa podría mostrar el estado contrario al de Android.
                 if (ROOT.equals(url)) {
+                    updatePageReady = true;
+                    checkGitHubReleaseAutomatically();
                     view.evaluateJavascript(
                         "window.rosarioNativeFullscreenChanged&&" +
                         "window.rosarioNativeFullscreenChanged(" + nativeFullscreen + ")",
@@ -595,6 +680,14 @@ public final class MainActivity extends Activity {
             webView.post(() -> {
                 notifyReminderPermission();
                 notifyReminderExactPermission();
+                if (updatePageReady) {
+                    // Cada regreso al primer plano realiza una comprobación
+                    // automática. Ningún botón de Ajustes es necesario.
+                    webView.evaluateJavascript(
+                        "window.rosarioAutomaticUpdateCheck&&" +
+                        "window.rosarioAutomaticUpdateCheck()", null);
+                    checkGitHubReleaseAutomatically();
+                }
             });
         }
     }
