@@ -642,12 +642,18 @@
         const closingLoopTransition=goingForward&&
           selected.type==='loop'&&bead===0&&lastPhysicalBead===54&&
           prayerStep?.m===4;
-        // La tercera cuenta grande (22) debe completar el recorrido
-        // superior desde la décima Avemaría de la segunda decena (21).
-        // No repartir esos últimos píxeles entre el misterio y el
-        // primer Avemaría de la tercera decena.
-        const upperTurnArrival=goingForward&&
-          selected.type==='loop'&&bead===22&&lastPhysicalBead===21;
+        // El extremo superior es una zona estable al avanzar Y al
+        // retroceder: no dejar que el centrado habitual cree un pequeño
+        // ajuste al volver de la primera Avemaría a la tercera grande,
+        // ni de esa grande a la décima de la decena anterior.
+        const upperTurnForward=goingForward&&selected.type==='loop'&&
+          bead>=22&&bead<=28&&
+          (lastPhysicalBead===bead-1||lastPhysicalBead===bead);
+        const upperTurnBackward=goingBackward&&selected.type==='loop'&&
+          bead>=21&&bead<=28&&
+          (lastPhysicalBead===bead+1||lastPhysicalBead===bead);
+        const upperTurnArrival=upperTurnForward&&
+          bead===22&&lastPhysicalBead===21;
         const currentTop=viewport.scrollTop;
         // Recuperar la cuenta fuera de pantalla incluso cuando no hubo
         // pointerdown previo; no limitar el salto a 90–176 px por avance.
@@ -702,13 +708,11 @@
           // El primer paso recorre el resto de la cadena; los demás
           // permanecen estables, sin regresos al punto medio.
           target=finalTop;
-        }else if(goingForward&&selected.type==='loop'&&
-                 bead>=22&&bead<=28&&
-                 (lastPhysicalBead===bead-1||lastPhysicalBead===bead)){
-          // Llegar al límite superior completo al seleccionar la tercera
-          // cuenta grande; mantenerlo fijo durante sus varias oraciones,
-          // la primera Avemaría y el giro del arco (hasta la cuenta 28).
-          // No invertir la dirección ni efectuar un ajuste residual.
+        }else if(upperTurnForward||upperTurnBackward){
+          // Mantener el límite superior en ambos sentidos durante el
+          // giro. Al regresar desde la tercera grande a la décima
+          // Avemaría anterior (22 -> 21), la vista no se reajusta.
+          // El desplazamiento descendente se reanuda en 21 -> 20.
           target=0;
         }else if(sequential&&!keepFinalFraming&&
                   (selected.type==='intro'&&selected.phase==='opening'||
@@ -755,7 +759,7 @@
         target=clamp(target);
         if(sequential&&!restoreActiveBead&&!keepFinalFraming&&
            !closingLoopTransition&&!atFifthClosingBead&&
-           !upperTurnArrival){
+           !upperTurnArrival&&!upperTurnBackward){
           // Límite exclusivamente para los movimientos AUTOMÁTICOS
           // entre oraciones adyacentes. No modifica el swipe manual.
           // Más corto junto a la unión inferior; el encuadre final
