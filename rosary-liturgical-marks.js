@@ -19,11 +19,18 @@
         stroke:currentColor;fill:none;stroke-width:2.4;
         stroke-linecap:round;
       }
-      .litany-wheel .rosario-liturgical-mark{
-        width:33px!important;height:36px!important;min-width:33px!important;
-        vertical-align:-.2em!important
+      /* Las marcas de la rueda son SVG, no glifos de fuente.
+         Reducir su caja y el dibujo mismo: cambiar font-size no
+         tenía efecto sobre los textos SVG con tamaño propio. */
+      .immersive-prayer .litany-wheel .rosario-liturgical-mark{
+        width:18px!important;height:20px!important;min-width:18px!important;
+        max-width:18px!important;margin:0!important;
+        vertical-align:middle!important
       }
-      .litany-wheel .rosario-liturgical-mark svg{width:33px;height:36px}
+      .immersive-prayer .litany-wheel .rosario-liturgical-mark svg{
+        width:18px!important;height:20px!important;
+        max-width:18px!important;max-height:20px!important;
+      }
     `;
     document.head.append(sheet);
     function decorate(mark){
