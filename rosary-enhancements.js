@@ -1081,7 +1081,11 @@
       '.nav-item.active{border-color:#b89b6a;background:#b89b6a13}',
       '.dark .nav-tabs{background:#303b32}.dark .nav-tabs button[aria-selected="true"]{background:#4a594a}',
       '.dark .nav-item{border-color:#455143}.dark .nav-item.active{border-color:#b89b6a;background:#b89b6a16}',
-      '@media(max-width:450px){.litany-wheel .wheel-main{font-size:23px}.litany-wheel .wheel-side{font-size:15px}}'
+      '@media(max-width:450px){.litany-wheel .wheel-main{font-size:23px}.litany-wheel .wheel-side{font-size:15px}}',
+      // Refuerzo directo de la rueda: la hoja externa se carga de forma
+      // dinámica y algunos WebView descartan la antigua fórmula calc().
+      // Mantener las dos marcas idénticas y pequeñas incluso con caché.
+      '.immersive-prayer .litany-wheel .wheel-main .verse-mark,.immersive-prayer .litany-wheel .wheel-response .verse-mark{font:normal 16px/1.1 Georgia,"Times New Roman",serif!important;letter-spacing:0!important;clip-path:none!important}'
     ].join('\n');
     document.head.append(style);
 
