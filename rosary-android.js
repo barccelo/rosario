@@ -183,6 +183,34 @@
     });
     reminder.append(button,status);
     root.append(reminder);
+
+    // La comprobación manual permanece accesible aun cuando la app ya
+    // esté actualizada, GitHub limite sus consultas o se haya cerrado
+    // el aviso automático. No depende de una nueva apertura.
+    const updates=document.createElement('fieldset');
+    updates.className='android-update-check';
+    const updatesTitle=document.createElement('legend');
+    updatesTitle.textContent='Actualizaciones';
+    const version=document.createElement('p');
+    version.className='android-update-version';
+    let installed='desconocida';
+    try{installed=window.RosarioAndroid.getAppVersion()||installed;}catch{}
+    version.textContent='Versión instalada: '+installed;
+    const check=document.createElement('button');
+    check.type='button';
+    check.className='android-save-reminder';
+    check.textContent='Comprobar actualizaciones';
+    check.addEventListener('click',()=>{
+      if(typeof window.rosarioCheckUpdates==='function')
+        window.rosarioCheckUpdates();
+    });
+    const releases=document.createElement('a');
+    releases.href='https://github.com/barccelo/rosario/releases/latest';
+    releases.target='_blank';
+    releases.rel='noopener noreferrer';
+    releases.textContent='Ver APK en GitHub';
+    updates.append(updatesTitle,version,check,releases);
+    root.append(updates);
     host.append(root);
     refreshExactStatus(exactAllowed());
   }

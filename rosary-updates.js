@@ -3,6 +3,7 @@
 (() => {
   'use strict';
   const API='https://api.github.com/repos/barccelo/rosario/releases/latest';
+  const RELEASES='https://github.com/barccelo/rosario/releases/latest';
   const isNative=typeof window.RosarioAndroid?.getAppVersion==='function';
   const isAndroid=/Android/i.test(navigator.userAgent);
   if(!isNative&&!isAndroid)return;
@@ -114,23 +115,36 @@
       }
     }catch{}
   };
-  const webOffer=(asset)=>{
-    const until=Number(localStorage.getItem('rosario.apkOfferDismissUntil')||0);
-    if(Date.now()<until)return;
-    const notice=createNotice('Rosario también está disponible como aplicación',
-      'Puedes instalar la APK de Android para tener vibración nativa y usar el Rosario sin depender del navegador.');
-    notice.later.onclick=()=>{
-      try{localStorage.setItem('rosario.apkOfferDismissUntil',String(Date.now()+30*86400000));}catch{}
-      notice.root.remove();
-    };
+
+  const addReleaseLink=(actions,caption,url=RELEASES)=>{
     const link=document.createElement('a');
     link.className='rosary-update-primary';
-    link.textContent='Descargar APK';
-    link.href=asset.url; // APK directa, sin pasar por la página de Releases.
-    link.rel='noopener';
-    notice.actions.append(link);
+    link.textContent=caption;
+    link.href=url;
+    link.rel='noopener noreferrer';
+    link.target='_blank';
+    actions.append(link);
+    return link;
   };
-  const start=async()=>{
+
+  // La APK está disponible también si GitHub limita la API o falla la
+  // conexión: no esconder la oferta durante 30 días por «Más tarde».
+  // El enlace a Releases existe desde que abre la web Android; cuando
+  // llega la consulta, se sustituye por la APK exacta y firmada.
+  let webDownloadLink=null;
+  const webOffer=()=>{
+    if(!isAndroid||isNative||webDownloadLink?.isConnected)return;
+    const notice=createNotice('Rosario también está disponible como aplicación',
+      'Puedes instalar la APK para tener vibración nativa y usar el Rosario sin depender del navegador.');
+    webDownloadLink=addReleaseLink(notice.actions,'Ver APK en GitHub');
+  };
+
+  let lastCheckAt=0;
+  const checkUpdates=async({manual=false}={})=>{
+    if(!isNative&&!isAndroid)return;
+    lastCheckAt=Date.now();
+    const progress=manual?createNotice('Comprobando actualizaciones…',
+      'Consultando la última APK publicada en GitHub.'):null;
     const controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),9000);
     try{
@@ -139,17 +153,55 @@
         headers:{Accept:'application/vnd.github+json'},
         signal:controller.signal
       });
-      if(!response.ok)return;
+      if(!response.ok)throw new Error('HTTP '+response.status);
       const asset=releaseAsset(await response.json());
-      if(!asset)return;
+      if(!asset)throw new Error('Sin APK publicada en la versión consultada.');
       if(isNative){
-        const installed=window.RosarioAndroid.getAppVersion();
-        if(compare(asset.tag,installed)>0)nativeDownload(asset);
+        const installed=String(window.RosarioAndroid.getAppVersion()||'v0.0.0');
+        if(compare(asset.tag,installed)>0){
+          progress?.root.remove();
+          nativeDownload(asset);
+        }else if(progress){
+          progress.root.querySelector('strong').textContent='Rosario actualizado';
+          progress.description.textContent='Versión instalada: '+installed+
+            '. Última publicada: '+asset.tag+'.';
+          addReleaseLink(progress.actions,'Ver versiones');
+        }
       }else if(isAndroid){
-        webOffer(asset);
+        // La oferta se muestra ANTES del fetch; la API solo mejora su enlace.
+        if(webDownloadLink?.isConnected){
+          webDownloadLink.href=asset.url;
+          webDownloadLink.textContent='Descargar APK '+asset.tag;
+        }
+        if(progress){
+          progress.root.querySelector('strong').textContent='APK disponible';
+          progress.description.textContent='Versión '+asset.tag+
+            ' publicada en GitHub.';
+          addReleaseLink(progress.actions,'Descargar APK',asset.url);
+        }
       }
-    }catch{/* Sin conexión: Rosario sigue funcionando con normalidad. */}
-    finally{clearTimeout(timeout);}
+    }catch(error){
+      if(progress){
+        progress.root.querySelector('strong').textContent='No se pudo comprobar';
+        progress.description.textContent='GitHub no respondió. Puedes consultar la versión y descargar la APK desde su página de publicaciones.';
+        addReleaseLink(progress.actions,'Ver versiones');
+      }
+      // Sin red, seguir rezando. La APK de Android conserva la opción
+      // manual y la web muestra un enlace de descarga alternativo.
+    }finally{
+      clearTimeout(timeout);
+    }
   };
-  document.addEventListener('DOMContentLoaded',start,{once:true});
+  window.rosarioCheckUpdates=()=>checkUpdates({manual:true});
+  document.addEventListener('DOMContentLoaded',()=>{
+    if(!isNative&&isAndroid)webOffer();
+    checkUpdates();
+    // Una app ya abierta no repite DOMContentLoaded al regresar a primer
+    // plano. Comprobar como máximo una vez por hora, sin sondeo continuo.
+    if(isNative)document.addEventListener('visibilitychange',()=>{
+      if(!document.hidden&&Date.now()-lastCheckAt>=3600000)
+        checkUpdates();
+    });
+  },{once:true});
+
 })();
