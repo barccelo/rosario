@@ -103,3 +103,19 @@ body[data-rosary-color-mode="mystery"] .progress div{
   background:var(--rc-accent)!important;
 }
 /* La asamblea conserva el dorado ya definido por los controles de voces. */
+
+/* Números por avance real, no por el color fijo de cada paleta.
+   Pendientes oscuros en tema claro; en tema oscuro, pendientes negros
+   y las cuentas actuales/recorridas con numeración blanca. Las reglas
+   son posteriores y más específicas que las tintas de misterio/misión. */
+body:not(.dark) .focus-chain .focus-bead:not(.done):not(.active) .number{
+  fill:#454D47!important;opacity:1!important;
+}
+body.dark .focus-chain .focus-bead:not(.done):not(.active) .number{
+  fill:#1B211D!important;opacity:1!important;
+}
+body.dark .focus-chain .focus-bead.done .number,
+body.dark .focus-chain .focus-bead.active .number{
+  fill:#FFFFFF!important;opacity:1!important;
+  paint-order:stroke fill;stroke:#12171388;stroke-width:.5px;
+}

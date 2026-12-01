@@ -281,3 +281,19 @@ body[data-rosary-halo-mode="none"] .physical-path .physical-cross.active,
 body[data-rosary-halo-mode="none"] .physical-path .physical-cross:focus-visible{
   filter:none!important;
 }
+
+/* Números del rosario físico: idéntico criterio visual que la vista
+   vertical. La numeración pendiente nunca es blanca en modo claro,
+   mientras que la ya recorrida (y la activa) sí lo es en modo oscuro.
+   Esto prevalece sobre las variantes de misterio y misión. */
+body:not(.dark) .physical-path .physical-bead.is-pending:not(.active) .number{
+  fill:#454D47!important;opacity:1!important;
+}
+body.dark .physical-path .physical-bead.is-pending:not(.active) .number{
+  fill:#1B211D!important;opacity:1!important;
+}
+body.dark .physical-path .physical-bead.is-complete .number,
+body.dark .physical-path .physical-bead.active .number{
+  fill:#FFFFFF!important;opacity:1!important;
+  paint-order:stroke fill;stroke:#12171388;stroke-width:.5px;
+}
