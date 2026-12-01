@@ -17,7 +17,12 @@
     document.head.append(css);
 
     const NS='http://www.w3.org/2000/svg';
-    const HEIGHT=2670,TOP=54,MEDAL_Y=2104,CROSS_Y=2533;
+    // El arco más alto alcanza ~6.75 px CSS desde el borde del SVG
+    // (y no ~60.75 px). Así el límite superior real del scroll deja
+    // un margen mínimo en cualquier altura de pantalla, también al
+    // retroceder o desplazar las cuentas manualmente. La unión inferior
+    // y la cruz conservan sus coordenadas originales.
+    const HEIGHT=2670,TOP=0,MEDAL_Y=2104,CROSS_Y=2533;
     const FRONT_END=27;
     // La cuenta grande del nacimiento del aro es la misma del regreso.
     // El colgante contiene sólo CUATRO cuentas adicionales: tres pequeñas
