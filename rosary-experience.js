@@ -540,6 +540,7 @@
     // una sección. Nunca cierra el diálogo mientras quede un nivel.
     window.rosarioNavigateBack=()=>{
       if(!modal?.open)return false;
+      if(window.rosarioCloseNumberSheet?.())return true;
       if(window.rosarioCloseChoiceSheet?.())return true;
       if(!['section','subpage'].includes(modal.dataset.rosarioSettingsLevel))
         return false;

@@ -117,7 +117,7 @@
 
     const stylesheet = document.createElement('link');
     stylesheet.rel = 'stylesheet';
-    stylesheet.href = 'rosary-colors.css?v=20261201-4';
+    stylesheet.href = 'rosary-colors.css?v=20261201-5';
     document.head.append(stylesheet);
 
     const beads = [...chain.querySelectorAll('.focus-bead')];
@@ -300,20 +300,32 @@
       caption.className='rosary-color-preview-caption';
       preview.append(previewBeads,caption);
 
-      // Color de números con dos estados independientes. Al alternar
-      // Claro/Oscuro se muestran los ajustes propios de ese tema,
-      // sin sobrescribir las preferencias del otro.
+      // Apariencia: filas compactas, sin el color picker nativo del
+      // navegador/Android. Paleta discreta + código HEX opcional.
+      // Las preferencias de claro/oscuro y de progreso no cambian.
       const numberSettings=document.createElement('section');
       numberSettings.className='rosary-bead-number-settings';
       const numberHeading=document.createElement('h3');
-      numberHeading.textContent='Color del número de las cuentas';
-      const numberHint=document.createElement('small');
-      numberHint.className='rosary-bead-number-hint';
-      numberHint.textContent='Personaliza los números sin cambiar el color de las cuentas. Cada tema guarda sus propios colores.';
-      const themeCaption=document.createElement('span');
+      numberHeading.textContent='Números de las cuentas';
+      const themeCaption=document.createElement('small');
       themeCaption.className='rosary-bead-number-theme';
-      numberSettings.append(numberHeading,numberHint,themeCaption);
+      numberSettings.append(numberHeading,themeCaption);
       const numberControls={};
+      const colorPalette=[
+        {name:'Carbón',hex:'#1B211D'},
+        {name:'Pizarra',hex:'#454D47'},
+        {name:'Gris',hex:'#777E7A'},
+        {name:'Plata',hex:'#B4B8B3'},
+        {name:'Marfil',hex:'#E5E0D6'},
+        {name:'Blanco',hex:'#FAF8F3'},
+        {name:'Arena',hex:'#C9B89A'},
+        {name:'Dorado',hex:'#D6B87D'},
+        {name:'Salvia',hex:'#82A798'},
+        {name:'Azul',hex:'#769BB0'},
+        {name:'Lavanda',hex:'#AA92BD'},
+        {name:'Rosa',hex:'#C99DA7'}
+      ];
+      const colorName=hex=>colorPalette.find(item=>item.hex===hex)?.name||hex;
       const defaultNumberColor=key=>{
         if(key==='pending')return state.dark?'#1B211D':'#454D47';
         if(state.dark)return '#E5E0D6';
@@ -323,38 +335,191 @@
         if(mode==='missionary')return missionary[0].label;
         return '#776B55';
       };
+      const modal=$('modal');
+      const overlay=document.createElement('div');
+      overlay.className='rosario-number-overlay';
+      overlay.hidden=true;
+      const sheet=document.createElement('section');
+      sheet.className='rosario-number-sheet';
+      sheet.setAttribute('role','dialog');
+      sheet.setAttribute('aria-modal','true');
+      sheet.setAttribute('aria-labelledby','rosarioNumberSheetTitle');
+      overlay.append(sheet);
+      modal.append(overlay);
+      let origin=null;
+      function closeNumberSheet(focus=true){
+        if(overlay.hidden)return;
+        overlay.hidden=true;
+        sheet.replaceChildren();
+        if(focus&&origin?.isConnected)origin.focus({preventScroll:true});
+        origin=null;
+      }
+      window.rosarioCloseNumberSheet=()=>{
+        if(overlay.hidden)return false;
+        closeNumberSheet();
+        return true;
+      };
+      overlay.addEventListener('click',event=>{
+        if(event.target===overlay)closeNumberSheet();
+      });
+      overlay.addEventListener('keydown',event=>{
+        if(event.key==='Escape'){
+          event.preventDefault();event.stopPropagation();closeNumberSheet();
+          return;
+        }
+        if(event.key!=='Tab')return;
+        const tabbable=[...sheet.querySelectorAll('button:not(:disabled),input:not(:disabled)')];
+        if(!tabbable.length)return;
+        if(event.shiftKey&&document.activeElement===tabbable[0]){
+          event.preventDefault();tabbable[tabbable.length-1].focus();
+        }else if(!event.shiftKey&&document.activeElement===tabbable[tabbable.length-1]){
+          event.preventDefault();tabbable[0].focus();
+        }
+      });
+      modal.addEventListener('close',()=>{
+        closeNumberSheet(false);
+        overlay.remove();
+        window.rosarioCloseNumberSheet=null;
+      },{once:true});
+      function openNumberSheet(key,trigger){
+        if(!overlay.hidden)closeNumberSheet(false);
+        origin=trigger;
+        const theme=state.dark?'dark':'light';
+        const selected=state.rosaryBeadNumberColors[theme][key];
+        const headingText=key==='pending'?'Cuentas pendientes':'Recorridas y actual';
+        const save=color=>{
+          state.rosaryBeadNumberColors[theme][key]=color;
+          persist();render();
+          closeNumberSheet();
+        };
+        sheet.replaceChildren();
+        const header=document.createElement('div');
+        header.className='rosario-number-header';
+        const heading=document.createElement('div');
+        const kicker=document.createElement('small');
+        kicker.textContent=state.dark?'Modo oscuro':'Modo claro';
+        const title=document.createElement('h2');
+        title.id='rosarioNumberSheetTitle';
+        title.textContent=headingText;
+        heading.append(kicker,title);
+        const dismiss=document.createElement('button');
+        dismiss.type='button';
+        dismiss.className='rosario-number-close';
+        dismiss.setAttribute('aria-label','Cerrar selector de color');
+        dismiss.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+        dismiss.onclick=()=>closeNumberSheet();
+        header.append(heading,dismiss);
+        const content=document.createElement('div');
+        content.className='rosario-number-body';
+        const automatic=document.createElement('button');
+        automatic.type='button';
+        automatic.className='rosario-number-auto';
+        automatic.classList.toggle('is-selected',!selected);
+        automatic.setAttribute('aria-pressed',String(!selected));
+        const autoSwatch=document.createElement('span');
+        autoSwatch.className='rosario-number-auto-swatch';
+        autoSwatch.style.background=defaultNumberColor(key);
+        const automaticLabel=document.createElement('span');
+        automaticLabel.textContent='Color automático';
+        const autoCheck=document.createElement('span');
+        autoCheck.className='rosario-number-check';
+        autoCheck.textContent='✓';
+        automatic.append(autoSwatch,automaticLabel,autoCheck);
+        automatic.onclick=()=>save(null);
+        const gridLabel=document.createElement('div');
+        gridLabel.className='rosario-number-section-label';
+        gridLabel.textContent='Paleta';
+        const grid=document.createElement('div');
+        grid.className='rosario-number-palette';
+        grid.setAttribute('role','group');
+        grid.setAttribute('aria-label','Colores sugeridos');
+        colorPalette.forEach(item=>{
+          const button=document.createElement('button');
+          button.type='button';
+          button.className='rosario-number-choice';
+          button.classList.toggle('is-selected',selected===item.hex);
+          button.setAttribute('aria-label',item.name+', '+item.hex);
+          button.setAttribute('aria-pressed',String(selected===item.hex));
+          const chip=document.createElement('span');
+          chip.className='rosario-number-choice-chip';
+          chip.style.background=item.hex;
+          const name=document.createElement('span');
+          name.className='rosario-number-choice-label';
+          name.textContent=item.name;
+          button.append(chip,name);
+          button.onclick=()=>save(item.hex);
+          grid.append(button);
+        });
+        const custom=document.createElement('div');
+        custom.className='rosario-number-custom';
+        const customTitle=document.createElement('label');
+        customTitle.textContent='Otro color · HEX';
+        const customInput=document.createElement('input');
+        customInput.type='text';
+        customInput.inputMode='text';
+        customInput.maxLength=7;
+        customInput.autocapitalize='characters';
+        customInput.autocomplete='off';
+        customInput.spellcheck=false;
+        customInput.placeholder='#E5E0D6';
+        customInput.setAttribute('aria-label','Color personalizado en hexadecimal');
+        customInput.value=selected||'';
+        customTitle.append(customInput);
+        const apply=document.createElement('button');
+        apply.type='button';
+        apply.className='rosario-number-apply';
+        apply.textContent='Aplicar';
+        const hexValue=()=>{
+          const raw=customInput.value.trim();
+          return /^#?[0-9a-f]{6}$/i.test(raw)
+            ?('#'+raw.replace(/^#/,'').toUpperCase()):null;
+        };
+        const validate=()=>{apply.disabled=!hexValue();};
+        customInput.addEventListener('input',validate);
+        customInput.addEventListener('keydown',event=>{
+          if(event.key==='Enter'&&hexValue()){
+            event.preventDefault();
+            save(hexValue());
+          }
+        });
+        apply.onclick=()=>{
+          const color=hexValue();
+          if(color)save(color);
+        };
+        validate();
+        custom.append(customTitle,apply);
+        content.append(automatic,gridLabel,grid,custom);
+        sheet.append(header,content);
+        overlay.hidden=false;
+        const selectedButton=sheet.querySelector('.rosario-number-choice.is-selected')||
+          (selected?customInput:automatic);
+        selectedButton.focus({preventScroll:true});
+      }
       for(const [key,title] of [
-        ['pending','Cuentas pendientes'],
+        ['pending','Pendientes'],
         ['completed','Recorridas y actual']
       ]){
-        const row=document.createElement('div');
-        row.className='rosary-bead-number-row';
-        const name=document.createElement('label');
+        const button=document.createElement('button');
+        button.type='button';
+        button.className='rosary-bead-number-row';
+        const name=document.createElement('span');
+        name.className='rosary-bead-number-label';
         name.textContent=title;
-        const id='rosary-bead-number-'+key;
-        name.htmlFor=id;
-        const input=document.createElement('input');
-        input.type='color';input.id=id;
-        input.setAttribute('aria-label','Color del número: '+title.toLowerCase());
+        const selection=document.createElement('span');
+        selection.className='rosary-bead-number-selection';
+        const swatch=document.createElement('span');
+        swatch.className='rosary-bead-number-swatch';
+        swatch.setAttribute('aria-hidden','true');
         const value=document.createElement('span');
         value.className='rosary-bead-number-value';
-        const reset=document.createElement('button');
-        reset.type='button';
-        reset.textContent='Restablecer';
-        reset.className='rosary-bead-number-reset';
-        input.addEventListener('input',()=>{
-          const theme=state.dark?'dark':'light';
-          state.rosaryBeadNumberColors[theme][key]=input.value.toUpperCase();
-          persist();render();
-        });
-        reset.addEventListener('click',()=>{
-          const theme=state.dark?'dark':'light';
-          state.rosaryBeadNumberColors[theme][key]=null;
-          persist();render();
-        });
-        row.append(name,input,value,reset);
-        numberSettings.append(row);
-        numberControls[key]={input,value,reset};
+        const chevron=document.createElement('span');
+        chevron.className='rosary-bead-number-chevron';
+        chevron.setAttribute('aria-hidden','true');
+        selection.append(swatch,value,chevron);
+        button.append(name,selection);
+        button.onclick=()=>openNumberSheet(key,button);
+        numberSettings.append(button);
+        numberControls[key]={button,swatch,value};
       }
       fieldset.append(legend,list,variations,numberSettings,preview);
       root.insertBefore(fieldset,root.querySelector('.rosario-preferences-group'));
@@ -377,14 +542,16 @@
         const palette=selection(state.group,state.rosaryColorVariants,Boolean(state.dark));
         const activeTheme=state.dark?'dark':'light';
         const numberChoice=state.rosaryBeadNumberColors[activeTheme];
-        themeCaption.textContent=state.dark?'Modo oscuro':'Modo claro';
+        themeCaption.textContent=(state.dark?'Modo oscuro':'Modo claro')+
+          ' · colores independientes';
         for(const key of ['pending','completed']){
           const control=numberControls[key];
           const chosen=numberChoice[key];
-          const fallback=defaultNumberColor(key);
-          control.input.value=chosen||fallback;
-          control.value.textContent=chosen||'Predeterminado';
-          control.reset.disabled=!chosen;
+          control.swatch.style.background=chosen||defaultNumberColor(key);
+          control.value.textContent=chosen?colorName(chosen):'Automático';
+          control.button.setAttribute('aria-label',
+            (key==='pending'?'Cuentas pendientes':'Recorridas y actual')+
+            ', '+control.value.textContent+'. Elegir color');
         }
         const background=mode==='mystery'?palette.bg:
           (state.dark?'#171E19':'#F6F4EF');

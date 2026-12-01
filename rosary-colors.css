@@ -121,62 +121,178 @@ body.dark .focus-chain .focus-bead.active .number{
   paint-order:stroke fill;stroke:#12171388;stroke-width:.5px;
 }
 
-/* Selector en Configuración > Rosario y apariencia. CSS aislado de la
-   tipografía de las oraciones, del progreso y de los colores de relleno. */
+/* Apariencia: selección compacta de colores, integrada en la identidad
+   visual y sin abrir los cuadros de color del navegador o de Android. */
 #modalContent .rosary-bead-number-settings{
-  margin:16px 0 0;padding:16px 0 0;
-  border-top:1px solid var(--ui-rule,#aaaaaa55);
+  margin:16px 0 0!important;padding:15px 0 0!important;
+  border-top:1px solid var(--ui-rule,#aaa4)!important;
 }
 #modalContent .rosary-bead-number-settings h3{
-  margin:0 0 6px;font:600 15px/1.35 system-ui,sans-serif;
-}
-#modalContent .rosary-bead-number-hint{
-  display:block;margin:0 0 8px;line-height:1.45;opacity:.76;
+  margin:0 0 4px!important;
+  font:600 15px/1.35 system-ui,-apple-system,sans-serif!important;
+  color:var(--ui-ink);
 }
 #modalContent .rosary-bead-number-theme{
-  display:block;font:600 12px/1.4 system-ui,sans-serif;
-  letter-spacing:.02em;opacity:.7;margin:5px 0 9px;
+  display:block;margin:0 0 11px;
+  font:400 12px/1.45 system-ui,-apple-system,sans-serif;
+  color:var(--ui-ink);opacity:.65;
 }
-#modalContent .rosary-bead-number-row{
-  display:grid;grid-template-columns:minmax(0,1fr) 44px auto;
-  align-items:center;gap:8px;
-  min-height:53px;padding:8px 0;
+#modalContent button.rosary-bead-number-row{
+  width:100%;min-height:58px;
+  display:flex;align-items:center;justify-content:space-between;
+  gap:12px;padding:12px 14px;margin:0 0 8px;
+  border:1px solid var(--ui-outline,#aaa5);
+  border-radius:14px;
+  color:var(--ui-ink);background:var(--ui-surface);
+  font:400 14px/1.35 system-ui,-apple-system,sans-serif;
+  text-align:left;cursor:pointer;box-shadow:none;
+  -webkit-tap-highlight-color:transparent;
 }
-#modalContent .rosary-bead-number-row label{
-  grid-column:1;min-width:0;font:500 14px/1.35 system-ui,sans-serif;
+#modalContent .rosary-bead-number-row:active{background:var(--ui-selected)}
+#modalContent .rosary-bead-number-row:focus-visible{
+  outline:2px solid var(--ui-accent);outline-offset:2px;
 }
-#modalContent .rosary-bead-number-row input[type="color"]{
-  grid-column:2;width:44px!important;height:40px!important;
-  min-width:44px!important;min-height:40px!important;
-  padding:3px!important;border-radius:10px!important;
-  border:1px solid var(--ui-outline,#aaaaaa)!important;
-  background:transparent!important;cursor:pointer;
+#modalContent .rosary-bead-number-label{min-width:0;font-weight:500;flex:1}
+#modalContent .rosary-bead-number-selection{
+  display:inline-flex;align-items:center;gap:8px;
+  flex:0 0 auto;min-width:0;
+}
+#modalContent .rosary-bead-number-swatch,
+#modal .rosario-number-auto-swatch{
+  display:block;flex:0 0 20px;width:20px;height:20px;border-radius:50%;
+  border:1px solid #9A9A9A66;box-shadow:0 0 0 1px #0000000A;
 }
 #modalContent .rosary-bead-number-value{
-  grid-column:1;grid-row:2;font:400 12px/1.35 system-ui,sans-serif;
-  opacity:.73;min-width:0;
+  max-width:110px;overflow:hidden;white-space:nowrap;
+  text-overflow:ellipsis;font-size:12px;opacity:.76;
 }
-#modalContent .rosary-bead-number-reset{
-  grid-column:3;grid-row:1 / span 2;
-  min-height:38px;padding:8px 10px;
-  border:1px solid var(--ui-outline,#aaaaaa);
-  border-radius:10px;
-  background:transparent;color:inherit;
-  font:500 12px/1.2 system-ui,sans-serif;
+#modalContent .rosary-bead-number-chevron{
+  display:block;width:8px;height:8px;flex:0 0 8px;
+  border-top:1.75px solid var(--ui-accent);
+  border-right:1.75px solid var(--ui-accent);
+  transform:rotate(45deg);margin:0 3px 0 1px;
 }
-#modalContent .rosary-bead-number-reset:disabled{opacity:.42}
-#modalContent .rosary-bead-number-row + .rosary-bead-number-row{
-  border-top:1px solid var(--ui-rule,#aaaaaa33);
+#modal .rosario-number-overlay{
+  position:fixed;inset:0;z-index:95;
+  display:flex;align-items:flex-end;justify-content:center;
+  overscroll-behavior:contain;
+  background:rgba(12,13,16,.47);
+  -webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);
 }
-@media(max-width:370px){
-  #modalContent .rosary-bead-number-row{
-    grid-template-columns:minmax(0,1fr) 40px auto;gap:5px;
-  }
-  #modalContent .rosary-bead-number-row input[type="color"]{
-    width:40px!important;min-width:40px!important;
-  }
-  #modalContent .rosary-bead-number-reset{padding:7px 8px}
+#modal .rosario-number-overlay[hidden]{display:none!important}
+#modal .rosario-number-sheet{
+  width:100%;max-width:780px;
+  display:flex;flex-direction:column;
+  max-height:min(83dvh,720px);overflow:hidden;
+  border:1px solid var(--ui-rule);
+  border-bottom:0;border-radius:24px 24px 0 0;
+  background:var(--ui-bg);color:var(--ui-ink);
+  box-shadow:0 -16px 44px #0004;
 }
+#modal .rosario-number-header{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:12px;padding:17px 19px 13px;
+  border-bottom:1px solid var(--ui-rule);
+}
+#modal .rosario-number-header small{
+  display:block;margin:0 0 3px;
+  font:500 11px/1.4 system-ui,sans-serif;
+  color:var(--ui-accent);letter-spacing:.025em;
+}
+#modal .rosario-number-header h2{
+  margin:0;font:600 18px/1.35 system-ui,sans-serif;
+  letter-spacing:-.025em;color:var(--ui-ink);
+}
+#modal button.rosario-number-close{
+  display:grid;place-items:center;flex:0 0 36px;
+  width:36px;height:36px;
+  border:0;border-radius:50%;
+  background:var(--ui-selected);color:var(--ui-ink);
+}
+#modal .rosario-number-close svg{
+  width:17px;height:17px;fill:none;stroke:currentColor;
+  stroke-width:1.9;stroke-linecap:round;
+}
+#modal .rosario-number-body{
+  overflow:auto;overscroll-behavior:contain;
+  padding:15px 19px max(22px,env(safe-area-inset-bottom,0px));
+}
+#modal button.rosario-number-auto{
+  display:flex;align-items:center;gap:11px;width:100%;
+  min-height:51px;margin:0;padding:11px 13px;
+  border:1px solid var(--ui-outline);border-radius:13px;
+  background:var(--ui-surface);color:var(--ui-ink);
+  font:500 14px/1.3 system-ui,sans-serif;text-align:left;
+}
+#modal .rosario-number-auto-swatch{flex:0 0 21px;width:21px;height:21px}
+#modal .rosario-number-check{
+  margin-left:auto;color:var(--ui-accent);
+  font-size:17px;visibility:hidden;
+}
+#modal .rosario-number-auto.is-selected .rosario-number-check{visibility:visible}
+#modal .rosario-number-auto.is-selected{border-color:var(--ui-accent)}
+#modal .rosario-number-section-label{
+  margin:18px 0 10px;
+  font:600 12px/1.35 system-ui,sans-serif;opacity:.72;
+}
+#modal .rosario-number-palette{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:8px;justify-items:stretch;
+}
+#modal button.rosario-number-choice{
+  min-width:0;display:flex;flex-direction:column;
+  align-items:center;gap:7px;
+  border:1px solid transparent;border-radius:12px;
+  padding:9px 3px 10px;
+  background:transparent;color:var(--ui-ink);
+  font:400 11px/1.25 system-ui,sans-serif;
+}
+#modal .rosario-number-choice.is-selected{
+  border-color:var(--ui-accent);background:var(--ui-selected);
+}
+#modal .rosario-number-choice-chip{
+  display:block;width:34px;height:34px;border-radius:50%;
+  border:1px solid #88888880;
+  box-shadow:0 1px 3px #0002,inset 0 1px 1px #FFFFFF17;
+}
+#modal .rosario-number-choice-label{
+  max-width:100%;text-align:center;overflow:hidden;text-overflow:ellipsis;
+}
+#modal .rosario-number-custom{
+  display:flex;align-items:flex-end;gap:10px;
+  margin:16px 0 2px;padding:14px 0 0;
+  border-top:1px solid var(--ui-rule);
+}
+#modal .rosario-number-custom label{
+  display:flex;flex:1;min-width:0;flex-direction:column;gap:7px;
+  font:500 12px/1.3 system-ui,sans-serif;
+}
+#modal .rosario-number-custom input[type="text"]{
+  width:100%;height:43px;min-height:43px;
+  padding:9px 12px;margin:0;
+  border:1px solid var(--ui-outline);border-radius:11px;
+  background:var(--ui-surface);color:var(--ui-ink);
+  font:400 14px/1.35 ui-monospace,monospace!important;
+  letter-spacing:.03em;
+}
+#modal button.rosario-number-apply{
+  min-height:43px;padding:10px 17px;
+  border:1px solid var(--ui-accent);border-radius:11px;
+  background:var(--ui-accent);color:var(--ui-bg);
+  font:600 13px/1.3 system-ui,sans-serif;
+}
+#modal .rosario-number-apply:disabled{opacity:.42}
+#modal .rosario-number-sheet button:focus-visible,
+#modal .rosario-number-sheet input:focus-visible{
+  outline:2px solid var(--ui-accent);outline-offset:2px;
+}
+@media(max-width:350px){
+  #modalContent button.rosary-bead-number-row{padding:10px 11px;gap:7px}
+  #modalContent .rosary-bead-number-selection{gap:5px}
+  #modalContent .rosary-bead-number-value{max-width:80px}
+  #modal .rosario-number-body{padding-left:12px;padding-right:12px}
+}
+
 /* Las reglas condicionales tienen prioridad sobre la paleta temática
    sólo cuando el usuario escoge un color; sin elección, el resultado
    es exactamente el mismo que antes de este ajuste. */
