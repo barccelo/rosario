@@ -294,6 +294,7 @@ body.dark .physical-path .physical-bead.is-pending:not(.active) .number{
 }
 body.dark .physical-path .physical-bead.is-complete .number,
 body.dark .physical-path .physical-bead.active .number{
-  fill:#FFFFFF!important;opacity:1!important;
+  /* Misma tinta marfil que la vista vertical. */
+  fill:#E5E0D6!important;opacity:1!important;
   paint-order:stroke fill;stroke:#12171388;stroke-width:.5px;
 }

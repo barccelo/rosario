@@ -116,6 +116,7 @@ body.dark .focus-chain .focus-bead:not(.done):not(.active) .number{
 }
 body.dark .focus-chain .focus-bead.done .number,
 body.dark .focus-chain .focus-bead.active .number{
-  fill:#FFFFFF!important;opacity:1!important;
+  /* Marfil tenue: contraste equilibrado sin blanco puro. */
+  fill:#E5E0D6!important;opacity:1!important;
   paint-order:stroke fill;stroke:#12171388;stroke-width:.5px;
 }
