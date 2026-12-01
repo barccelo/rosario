@@ -76,6 +76,21 @@
     });
     return result;
   }
+  // Guardar un color por estado y por tema. Ausencia/null conserva las
+  // tintas originales, incluso en los modos Misionero y Misterios.
+  function normaliseNumberColors(value){
+    const normalized={light:{pending:null,completed:null},
+      dark:{pending:null,completed:null}};
+    for(const theme of ['light','dark']){
+      const source=value&&typeof value==='object'?value[theme]:null;
+      for(const key of ['pending','completed']){
+        const color=source&&typeof source==='object'?source[key]:null;
+        if(typeof color==='string'&&/^#[0-9a-f]{6}$/i.test(color))
+          normalized[theme][key]=color.toUpperCase();
+      }
+    }
+    return normalized;
+  }
   function selection(group,variants,dark) {
     const supported = palettes[group] ? group : 'Gloriosos';
     const variant = palettes[supported][variants[supported]] ?
@@ -98,10 +113,11 @@
   document.addEventListener('DOMContentLoaded', () => {
     state.rosaryColorMode = validMode(state.rosaryColorMode);
     state.rosaryColorVariants = normaliseVariants(state.rosaryColorVariants);
+    state.rosaryBeadNumberColors=normaliseNumberColors(state.rosaryBeadNumberColors);
 
     const stylesheet = document.createElement('link');
     stylesheet.rel = 'stylesheet';
-    stylesheet.href = 'rosary-colors.css?v=20261201-2';
+    stylesheet.href = 'rosary-colors.css?v=20261201-4';
     document.head.append(stylesheet);
 
     const beads = [...chain.querySelectorAll('.focus-bead')];
@@ -123,6 +139,18 @@
       // tono y no el relleno tenue reservado antes para el resaltado.
       const activeFill=state.group==='Luminosos'?colors.bead:colors.activeFill;
       document.body.dataset.rosaryColorMode=mode;
+      const numberTheme=state.dark?'dark':'light';
+      const numberColors=state.rosaryBeadNumberColors[numberTheme];
+      for(const [key,setting] of [
+        ['pending','rosaryNumberPending'],
+        ['completed','rosaryNumberCompleted']
+      ]){
+        const color=numberColors[key];
+        document.body.dataset[setting]=color?'custom':'default';
+        const property='--rosary-number-'+key;
+        if(color)document.body.style.setProperty(property,color);
+        else document.body.style.removeProperty(property);
+      }
       // Contorno del personaje y de su codo: siempre toma el color del rosario.
       // También se actualiza al cambiar misterio, modo, variante o tema oscuro.
       const currentBead=Number(steps[state.index]?.bead);
@@ -167,6 +195,7 @@
     render = function() {
       previousRender();
       applyColors();
+      refreshSettings();
     };
 
     function swatch(color) {
@@ -271,7 +300,63 @@
       caption.className='rosary-color-preview-caption';
       preview.append(previewBeads,caption);
 
-      fieldset.append(legend,list,variations,preview);
+      // Color de números con dos estados independientes. Al alternar
+      // Claro/Oscuro se muestran los ajustes propios de ese tema,
+      // sin sobrescribir las preferencias del otro.
+      const numberSettings=document.createElement('section');
+      numberSettings.className='rosary-bead-number-settings';
+      const numberHeading=document.createElement('h3');
+      numberHeading.textContent='Color del número de las cuentas';
+      const numberHint=document.createElement('small');
+      numberHint.className='rosary-bead-number-hint';
+      numberHint.textContent='Personaliza los números sin cambiar el color de las cuentas. Cada tema guarda sus propios colores.';
+      const themeCaption=document.createElement('span');
+      themeCaption.className='rosary-bead-number-theme';
+      numberSettings.append(numberHeading,numberHint,themeCaption);
+      const numberControls={};
+      const defaultNumberColor=key=>{
+        if(key==='pending')return state.dark?'#1B211D':'#454D47';
+        if(state.dark)return '#E5E0D6';
+        const mode=validMode(state.rosaryColorMode);
+        if(mode==='mystery')return selection(state.group,
+          state.rosaryColorVariants,false).beadLabel;
+        if(mode==='missionary')return missionary[0].label;
+        return '#776B55';
+      };
+      for(const [key,title] of [
+        ['pending','Cuentas pendientes'],
+        ['completed','Recorridas y actual']
+      ]){
+        const row=document.createElement('div');
+        row.className='rosary-bead-number-row';
+        const name=document.createElement('label');
+        name.textContent=title;
+        const id='rosary-bead-number-'+key;
+        name.htmlFor=id;
+        const input=document.createElement('input');
+        input.type='color';input.id=id;
+        input.setAttribute('aria-label','Color del número: '+title.toLowerCase());
+        const value=document.createElement('span');
+        value.className='rosary-bead-number-value';
+        const reset=document.createElement('button');
+        reset.type='button';
+        reset.textContent='Restablecer';
+        reset.className='rosary-bead-number-reset';
+        input.addEventListener('input',()=>{
+          const theme=state.dark?'dark':'light';
+          state.rosaryBeadNumberColors[theme][key]=input.value.toUpperCase();
+          persist();render();
+        });
+        reset.addEventListener('click',()=>{
+          const theme=state.dark?'dark':'light';
+          state.rosaryBeadNumberColors[theme][key]=null;
+          persist();render();
+        });
+        row.append(name,input,value,reset);
+        numberSettings.append(row);
+        numberControls[key]={input,value,reset};
+      }
+      fieldset.append(legend,list,variations,numberSettings,preview);
       root.insertBefore(fieldset,root.querySelector('.rosario-preferences-group'));
 
       refreshSettings=()=>{
@@ -290,6 +375,17 @@
           if(data.selector)data.selector.value=variant;
         });
         const palette=selection(state.group,state.rosaryColorVariants,Boolean(state.dark));
+        const activeTheme=state.dark?'dark':'light';
+        const numberChoice=state.rosaryBeadNumberColors[activeTheme];
+        themeCaption.textContent=state.dark?'Modo oscuro':'Modo claro';
+        for(const key of ['pending','completed']){
+          const control=numberControls[key];
+          const chosen=numberChoice[key];
+          const fallback=defaultNumberColor(key);
+          control.input.value=chosen||fallback;
+          control.value.textContent=chosen||'Predeterminado';
+          control.reset.disabled=!chosen;
+        }
         const background=mode==='mystery'?palette.bg:
           (state.dark?'#171E19':'#F6F4EF');
         const foreground=mode==='mystery'?palette.text:
@@ -306,7 +402,11 @@
           const tone=tones[i];
           dot.style.background=tone.fill;
           dot.style.borderColor=tone.border;
-          dot.style.color=tone.text;
+          const completed=i<=2;
+          const custom=numberChoice[completed?'completed':'pending'];
+          dot.style.color=custom|| (completed
+            ?(state.dark?'#E5E0D6':tone.text)
+            :(state.dark?'#1B211D':'#454D47'));
           dot.style.setProperty('--preview-active',
             mode==='mystery'?palette.active:'#C6A466');
         });

@@ -298,3 +298,12 @@ body.dark .physical-path .physical-bead.active .number{
   fill:#E5E0D6!important;opacity:1!important;
   paint-order:stroke fill;stroke:#12171388;stroke-width:.5px;
 }
+
+/* Configuración > Apariencia: tinte personalizable de los números,
+   también en las cuentas introductorias. No modifica sus aros ni halos. */
+body[data-rosary-number-pending="custom"] .physical-path .physical-bead.is-pending:not(.active) .number{
+  fill:var(--rosary-number-pending)!important;opacity:1!important;
+}
+body[data-rosary-number-completed="custom"] .physical-path .physical-bead:is(.is-complete,.active) .number{
+  fill:var(--rosary-number-completed)!important;opacity:1!important;
+}

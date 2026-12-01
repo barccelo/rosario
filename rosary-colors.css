@@ -120,3 +120,69 @@ body.dark .focus-chain .focus-bead.active .number{
   fill:#E5E0D6!important;opacity:1!important;
   paint-order:stroke fill;stroke:#12171388;stroke-width:.5px;
 }
+
+/* Selector en Configuración > Rosario y apariencia. CSS aislado de la
+   tipografía de las oraciones, del progreso y de los colores de relleno. */
+#modalContent .rosary-bead-number-settings{
+  margin:16px 0 0;padding:16px 0 0;
+  border-top:1px solid var(--ui-rule,#aaaaaa55);
+}
+#modalContent .rosary-bead-number-settings h3{
+  margin:0 0 6px;font:600 15px/1.35 system-ui,sans-serif;
+}
+#modalContent .rosary-bead-number-hint{
+  display:block;margin:0 0 8px;line-height:1.45;opacity:.76;
+}
+#modalContent .rosary-bead-number-theme{
+  display:block;font:600 12px/1.4 system-ui,sans-serif;
+  letter-spacing:.02em;opacity:.7;margin:5px 0 9px;
+}
+#modalContent .rosary-bead-number-row{
+  display:grid;grid-template-columns:minmax(0,1fr) 44px auto;
+  align-items:center;gap:8px;
+  min-height:53px;padding:8px 0;
+}
+#modalContent .rosary-bead-number-row label{
+  grid-column:1;min-width:0;font:500 14px/1.35 system-ui,sans-serif;
+}
+#modalContent .rosary-bead-number-row input[type="color"]{
+  grid-column:2;width:44px!important;height:40px!important;
+  min-width:44px!important;min-height:40px!important;
+  padding:3px!important;border-radius:10px!important;
+  border:1px solid var(--ui-outline,#aaaaaa)!important;
+  background:transparent!important;cursor:pointer;
+}
+#modalContent .rosary-bead-number-value{
+  grid-column:1;grid-row:2;font:400 12px/1.35 system-ui,sans-serif;
+  opacity:.73;min-width:0;
+}
+#modalContent .rosary-bead-number-reset{
+  grid-column:3;grid-row:1 / span 2;
+  min-height:38px;padding:8px 10px;
+  border:1px solid var(--ui-outline,#aaaaaa);
+  border-radius:10px;
+  background:transparent;color:inherit;
+  font:500 12px/1.2 system-ui,sans-serif;
+}
+#modalContent .rosary-bead-number-reset:disabled{opacity:.42}
+#modalContent .rosary-bead-number-row + .rosary-bead-number-row{
+  border-top:1px solid var(--ui-rule,#aaaaaa33);
+}
+@media(max-width:370px){
+  #modalContent .rosary-bead-number-row{
+    grid-template-columns:minmax(0,1fr) 40px auto;gap:5px;
+  }
+  #modalContent .rosary-bead-number-row input[type="color"]{
+    width:40px!important;min-width:40px!important;
+  }
+  #modalContent .rosary-bead-number-reset{padding:7px 8px}
+}
+/* Las reglas condicionales tienen prioridad sobre la paleta temática
+   sólo cuando el usuario escoge un color; sin elección, el resultado
+   es exactamente el mismo que antes de este ajuste. */
+body[data-rosary-number-pending="custom"] .focus-chain .focus-bead:not(.done):not(.active) .number{
+  fill:var(--rosary-number-pending)!important;opacity:1!important;
+}
+body[data-rosary-number-completed="custom"] .focus-chain .focus-bead:is(.done,.active) .number{
+  fill:var(--rosary-number-completed)!important;opacity:1!important;
+}
