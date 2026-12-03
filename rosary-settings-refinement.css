@@ -384,43 +384,102 @@
   color:var(--ui-accent);
   font-variant-numeric:tabular-nums;
 }
-#modalContent .android-back-tap-sensitivity input[type="range"]{
-  -webkit-appearance:none!important;
-  appearance:none!important;
-  width:100%!important;
-  height:6px!important;
+/* Riel fino, control táctil invisible: nunca se agranda por el estilo
+   interno del input range de la WebView de Samsung. */
+#modalContent .android-back-tap-slider{
   display:block!important;
-  margin:0!important;
+  position:relative!important;
+  width:100%!important;
+  min-height:32px!important;
+  height:32px!important;
+  max-height:32px!important;
   padding:0!important;
+  margin:0!important;
   border:0!important;
+  background:transparent!important;
+}
+#modalContent .android-back-tap-rail{
+  display:block!important;
+  position:absolute!important;
+  left:0!important;right:0!important;
+  top:50%!important;
+  height:4px!important;
+  margin-top:-2px!important;
   border-radius:999px!important;
   background:linear-gradient(to right,
-    var(--ui-accent) 0,var(--ui-accent) var(--backtap-progress),
-    var(--ui-rule) var(--backtap-progress),var(--ui-rule) 100%)!important;
-  outline-offset:9px;
-  touch-action:pan-x;
+    var(--ui-accent) 0%,var(--ui-accent) var(--backtap-progress,44.44%),
+    var(--ui-rule) var(--backtap-progress,44.44%),var(--ui-rule) 100%)!important;
+  pointer-events:none!important;
 }
-#modalContent .android-back-tap-sensitivity input[type="range"]::-webkit-slider-thumb{
+#modalContent .android-back-tap-thumb{
+  display:block!important;
+  position:absolute!important;
+  top:50%!important;
+  left:var(--backtap-progress,44.44%)!important;
+  transform:translate(-50%,-50%)!important;
+  width:19px!important;height:19px!important;
+  min-width:19px!important;min-height:19px!important;
+  border-radius:50%!important;
+  background:var(--ui-accent)!important;
+  border:3px solid var(--ui-bg)!important;
+  box-shadow:0 1px 5px #0003,0 0 0 1px var(--ui-outline);
+  pointer-events:none!important;
+}
+#modalContent .android-back-tap-slider input[type="range"]{
   -webkit-appearance:none!important;
   appearance:none!important;
-  width:23px!important;height:23px!important;
-  border-radius:50%!important;
-  border:3px solid var(--ui-bg)!important;
-  background:var(--ui-accent)!important;
-  box-shadow:0 1px 5px #0003,0 0 0 1px var(--ui-outline);
+  display:block!important;
+  position:absolute!important;
+  inset:0!important;
+  z-index:2!important;
+  width:100%!important;height:32px!important;
+  min-height:0!important;max-height:32px!important;
+  padding:0!important;margin:0!important;
+  border:0!important;box-shadow:none!important;
+  border-radius:0!important;
+  background:transparent!important;
+  opacity:0!important;
+  touch-action:pan-x;
+  cursor:pointer;
 }
-#modalContent .android-back-tap-sensitivity input[type="range"]::-moz-range-thumb{
-  width:17px;height:17px;
-  border-radius:50%;border:3px solid var(--ui-bg);
-  background:var(--ui-accent);
-  box-shadow:0 1px 5px #0003;
+#modalContent .android-back-tap-slider input[type="range"]::-webkit-slider-thumb{
+  -webkit-appearance:none!important;
+  appearance:none!important;
+  width:24px!important;height:30px!important;
+  border:0!important;background:transparent!important;
 }
-#modalContent .android-back-tap-sensitivity input[type="range"]:focus-visible{
+#modalContent .android-back-tap-slider input[type="range"]:focus-visible{
   outline:2px solid var(--ui-accent)!important;
+  outline-offset:3px!important;
 }
+
 #modalContent .android-back-tap-limits{
   display:flex;justify-content:space-between;
   align-items:center;gap:10px;margin:14px 0 0;
   font:400 11px/1.35 system-ui,-apple-system,sans-serif;
   color:var(--ui-ink);opacity:.62;
+}
+
+/* Separadores reales entre opciones: evitar que Sensibilidad quede
+   montada sobre la tarjeta de Recordatorio, también en pantallas bajas. */
+#modalContent > .android-native-settings > fieldset.android-back-tap-setting{
+  display:block!important;
+  margin:16px 0 18px!important;
+  padding:0 0 18px!important;
+  border:0!important;
+  border-bottom:1px solid var(--ui-rule)!important;
+  overflow:visible!important;
+}
+#modalContent > .android-native-settings > fieldset.android-reminder{
+  margin:0!important;
+  padding:0!important;
+  border:0!important;
+}
+#modalContent .android-back-tap-sensitivity{
+  padding:15px 16px 15px!important;
+  overflow:visible!important;
+  min-height:120px!important;
+}
+#modalContent .android-back-tap-limits{
+  margin-top:9px!important;
 }

@@ -8,19 +8,26 @@ import android.hardware.SensorManager;
 import android.os.SystemClock;
 
 /**
- * Detector local de dos golpes breves en la parte trasera del teléfono.
- * Solo escucha durante la oración, con Rosario en primer plano.
+ * Detecta dos IMPACTOS cortos, no dos máximos de aceleración.
  *
- * RegiStar de Samsung sigue siendo un servicio distinto: Android no
- * permite anular desde esta aplicación la acción configurada allí.
+ * El acelerómetro por sí solo no distingue perfectamente un golpe de
+ * cualquier movimiento. Por ello se exigen reposo previo, flancos rápidos,
+ * liberación corta, separación entre impactos y ausencia de rotación.
+ * Nunca registra sensores cuando Rosario no está en primer plano rezando.
  */
 final class BackTapDetector implements SensorEventListener {
     interface Callback {
         void onBackDoubleTap();
     }
 
+    private static final int IDLE = 0;
+    private static final int FIRST_IMPACT = 1;
+    private static final int AWAIT_SECOND = 2;
+    private static final int SECOND_IMPACT = 3;
+
     private final SensorManager sensors;
     private final Sensor motion;
+    private final Sensor gyroscope;
     private final Callback callback;
     private final float[] gravity = new float[3];
     private boolean enabled;
@@ -28,21 +35,32 @@ final class BackTapDetector implements SensorEventListener {
     private boolean focused;
     private boolean praying;
     private boolean listening;
-    private boolean peakLatched;
     private volatile int sensitivity = 5;
-    private long firstTapAt;
-    private long lastPeakAt;
+
+    private int phase = IDLE;
+    private long calmSince;
+    private long impactStart;
+    private long firstImpactAt;
+    private long firstReleasedAt;
     private long cooldownUntil;
+    private long rotationBlockUntil;
+    private long lastSampleAt;
+    private long lastGyroAt;
+    private float rotationSpeed;
+    private float slowZ;
+    private float previousHighZ;
 
     BackTapDetector(Context context, Callback callback) {
         this.callback = callback;
         sensors = (SensorManager) context.getSystemService(Context.SENSOR_SERVICE);
         if (sensors == null) {
             motion = null;
+            gyroscope = null;
         } else {
             Sensor linear = sensors.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION);
             motion = linear != null ? linear :
                     sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+            gyroscope = sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
         }
     }
 
@@ -53,6 +71,9 @@ final class BackTapDetector implements SensorEventListener {
     void configure(boolean active, int level) {
         enabled = active;
         sensitivity = Math.max(1, Math.min(10, level));
+        // Al cambiar de sensibilidad nunca contar un impacto pendiente
+        // obtenido con el umbral anterior.
+        resetSequence();
         refresh();
     }
 
@@ -72,13 +93,19 @@ final class BackTapDetector implements SensorEventListener {
     }
 
     private void refresh() {
-        boolean shouldListen = enabled && foreground && focused && praying && available();
-        if (shouldListen == listening) return;
-        listening = shouldListen;
+        boolean needed = enabled && foreground && focused && praying && available();
+        if (needed == listening) return;
+        listening = needed;
         resetSequence();
-        if (shouldListen) {
-            if (!sensors.registerListener(this, motion, SensorManager.SENSOR_DELAY_GAME)) {
+        if (needed) {
+            boolean registered =
+                    sensors.registerListener(this, motion, SensorManager.SENSOR_DELAY_GAME);
+            if (!registered) {
                 listening = false;
+                return;
+            }
+            if (gyroscope != null) {
+                sensors.registerListener(this, gyroscope, SensorManager.SENSOR_DELAY_GAME);
             }
         } else if (sensors != null) {
             sensors.unregisterListener(this);
@@ -86,20 +113,45 @@ final class BackTapDetector implements SensorEventListener {
     }
 
     private void resetSequence() {
-        firstTapAt = 0;
-        lastPeakAt = 0;
-        cooldownUntil = 0;
-        peakLatched = false;
+        phase = IDLE;
+        calmSince = 0L;
+        impactStart = 0L;
+        firstImpactAt = 0L;
+        firstReleasedAt = 0L;
+        lastSampleAt = 0L;
+        previousHighZ = 0f;
+        slowZ = 0f;
         gravity[0] = gravity[1] = gravity[2] = 0f;
+    }
+
+    private void rejectMotion(long now) {
+        phase = IDLE;
+        firstImpactAt = 0L;
+        calmSince = 0L;
+        cooldownUntil = Math.max(cooldownUntil, now + 280L);
     }
 
     @Override
     public void onSensorChanged(SensorEvent event) {
-        if (!listening || event.sensor != motion) return;
+        if (!listening) return;
+        final long now = SystemClock.elapsedRealtime();
+
+        if (event.sensor == gyroscope) {
+            float gx = event.values[0], gy = event.values[1], gz = event.values[2];
+            rotationSpeed = (float) Math.sqrt(gx * gx + gy * gy + gz * gz);
+            lastGyroAt = now;
+            // Sacudidas y cambios de orientación no son golpes traseros.
+            if (rotationSpeed > 1.05f) {
+                rotationBlockUntil = now + 330L;
+                rejectMotion(now);
+            }
+            return;
+        }
+        if (event.sensor != motion) return;
+
         float x = event.values[0], y = event.values[1], z = event.values[2];
         if (motion.getType() == Sensor.TYPE_ACCELEROMETER) {
-            // Alternativa para equipos que no tienen sensor virtual de
-            // aceleración lineal. La gravedad se elimina lentamente.
+            // Alternativa sin sensor virtual de aceleración lineal.
             final float alpha = .87f;
             gravity[0] = alpha * gravity[0] + (1f - alpha) * x;
             gravity[1] = alpha * gravity[1] + (1f - alpha) * y;
@@ -108,42 +160,110 @@ final class BackTapDetector implements SensorEventListener {
             y -= gravity[1];
             z -= gravity[2];
         }
-        final float strength = Math.abs(z);
-        final float lateral = (float) Math.hypot(x, y);
-        // Diez posiciones REALES de sensibilidad: cada paso reduce
-        // el umbral de aceleración (m/s²). Nivel 1: golpe más fuerte;
-        // nivel 10: detecta golpes más suaves. Los filtros de movimiento
-        // lateral se relajan ligeramente, sin desactivarse.
+
+        // La componente de alta frecuencia suprime traslaciones lentas
+        // y movimientos continuos, conservando impactos abruptos.
+        slowZ = slowZ * .90f + z * .10f;
+        float highZ = z - slowZ;
+        float absolute = Math.abs(highZ);
+        float lateral = (float) Math.hypot(x, y);
+        float rise = absolute - Math.abs(previousHighZ);
+        previousHighZ = highZ;
+
         final int level = sensitivity;
-        final float threshold = 10.2f - (level - 1) * 0.88f;
-        final float perpendicularRatio = 1.18f - (level - 1) * 0.024f;
-        final float lateralLimit = 15f + (level - 1) * 0.3f;
-        boolean peak = strength >= threshold &&
-                strength > lateral * perpendicularRatio &&
-                lateral < lateralLimit && strength < 48f;
-        if (!peak) {
-            if (strength < threshold * .50f) peakLatched = false;
+        // Todos los niveles siguen modificando la física; a 10/10 el
+        // umbral no baja tanto como para aceptar desplazamientos normales.
+        final float threshold = 10.4f - (level - 1) * .75f;
+        final float quietLimit = Math.min(1.35f, threshold * .31f);
+        boolean rotating = now - lastGyroAt < 120L && rotationSpeed > .72f;
+        boolean calm = absolute < quietLimit && lateral < 2.15f && !rotating;
+        long calmBefore = calmSince == 0L ? 0L : now - calmSince;
+        if (calm) {
+            if (calmSince == 0L) calmSince = now;
+        } else {
+            calmSince = 0L;
+        }
+
+        if (lastSampleAt > 0L && now - lastSampleAt > 140L) {
+            phase = IDLE;
+            firstImpactAt = 0L;
+            calmSince = 0L;
+        }
+        lastSampleAt = now;
+
+        if (now < cooldownUntil || now < rotationBlockUntil) {
+            phase = IDLE;
+            firstImpactAt = 0L;
             return;
         }
-        if (peakLatched) return;
-        peakLatched = true;
+        // Un movimiento lateral fuerte es un giro/agitamiento, no un
+        // toque trasero. Rechazar toda la secuencia, incluso si hay dos
+        // aceleraciones importantes en el eje Z.
+        if (lateral > 8.0f) {
+            rejectMotion(now);
+            return;
+        }
 
-        final long now = SystemClock.elapsedRealtime();
-        if (now < cooldownUntil || now - lastPeakAt < 125L) return;
-        lastPeakAt = now;
-        final long separation = now - firstTapAt;
-        if (firstTapAt > 0 && separation >= 145L && separation <= 490L) {
-            firstTapAt = 0;
-            cooldownUntil = now + 850L;
-            callback.onBackDoubleTap();
-        } else {
-            firstTapAt = now;
+        boolean suddenImpact = absolute >= threshold
+                && rise >= threshold * .57f
+                && absolute > lateral * 1.22f
+                && absolute < 48f
+                && !rotating;
+
+        switch (phase) {
+            case IDLE:
+                // No comenzar durante una sacudida: antes del primer
+                // impacto el teléfono debe estar en reposo >= 130 ms.
+                if (suddenImpact && calmBefore >= 130L) {
+                    phase = FIRST_IMPACT;
+                    impactStart = now;
+                    firstImpactAt = now;
+                }
+                break;
+
+            case FIRST_IMPACT:
+                if (now - impactStart > 100L) {
+                    rejectMotion(now); // pulso sostenido: movimiento
+                } else if (calm) {
+                    firstReleasedAt = now;
+                    phase = AWAIT_SECOND;
+                }
+                break;
+
+            case AWAIT_SECOND:
+                if (now - firstImpactAt > 500L) {
+                    phase = IDLE;
+                    firstImpactAt = 0L;
+                } else if (suddenImpact &&
+                        now - firstImpactAt >= 155L &&
+                        now - firstReleasedAt >= 65L) {
+                    phase = SECOND_IMPACT;
+                    impactStart = now;
+                }
+                break;
+
+            case SECOND_IMPACT:
+                if (now - impactStart > 100L) {
+                    rejectMotion(now);
+                } else if (calm) {
+                    // Confirmar solo al liberar también el segundo
+                    // impacto. Dos picos de una sola sacudida no bastan.
+                    phase = IDLE;
+                    firstImpactAt = 0L;
+                    cooldownUntil = now + 950L;
+                    calmSince = 0L;
+                    callback.onBackDoubleTap();
+                }
+                break;
+
+            default:
+                phase = IDLE;
         }
     }
 
     @Override
     public void onAccuracyChanged(Sensor sensor, int accuracy) {
-        // Ninguna calibración de sistema es necesaria.
+        // No se requiere calibración del sistema.
     }
 
     void close() {

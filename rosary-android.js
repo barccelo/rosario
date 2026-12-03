@@ -163,12 +163,24 @@
     const right=document.createElement('span');
     right.textContent='Mayor';
     limits.append(left,right);
-    sensitivityRow.append(sensitivityHeader,sensitivity,limits);
+    // El control táctil permanece accesible, pero su apariencia nativa
+    // se oculta: algunos WebView agrandan la pista a más de 50 px.
+    // Una pista propia de 4 px mantiene siempre la línea de Rosario.
+    const slider=document.createElement('div');
+    slider.className='android-back-tap-slider';
+    const rail=document.createElement('div');
+    rail.className='android-back-tap-rail';
+    const thumb=document.createElement('span');
+    thumb.className='android-back-tap-thumb';
+    thumb.setAttribute('aria-hidden','true');
+    slider.append(rail,thumb,sensitivity);
+    sensitivityRow.append(sensitivityHeader,slider,limits);
     const syncSensitivityUI=()=>{
       const level=Math.min(10,Math.max(1,Number(sensitivity.value)||5));
       sensitivityValue.textContent=level+' / 10';
       sensitivity.setAttribute('aria-valuetext','Nivel '+level+' de 10');
-      sensitivity.style.setProperty('--backtap-progress',((level-1)/9*100)+'%');
+      slider.style.setProperty('--backtap-progress',((level-1)/9*100)+'%');
+      slider.style.setProperty('--backtap-progress-fraction',String((level-1)/9));
       sensitivity.disabled=!backTapEnabled||!backTapAvailable;
       sensitivityRow.classList.toggle('is-disabled',sensitivity.disabled);
     };
