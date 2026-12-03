@@ -128,9 +128,8 @@ function rosarioHaptic(fromIndex){
 }
 function advance(){
   if(state.index>=steps.length)return;
-  // Al reabrir con progreso guardado, el primer toque recupera
-  // el encuadre Y avanza la oración; ya no consume un toque extra.
-  window.rosarioPhysicalResumeFromCross?.();
+  // El encuadre de una sesión guardada se restaura al abrir,
+  // no se posterga hasta la próxima interacción.
   const previousIndex=state.index;
   state.index++;
   rosarioHaptic(previousIndex);

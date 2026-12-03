@@ -108,49 +108,42 @@
     let lastPhysicalBead=-1;
     let autoFollowTarget=null;
     let displacedManually=false;
-    const launchPrayerIndex=state.index;
-    // Con progreso guardado, la animación empieza desde la cruz.
-    // El primer avance enfocará la NUEVA oración sin consumir el toque.
-    let resumeAtCrossPending=launchPrayerIndex>0&&launchPrayerIndex<steps.length;
-    let animateResumeFollow=false;
+    // Restaurar inmediatamente la cuenta que corresponde a la oración
+    // guardada; al reabrir no se debe forzar la vista de la cruz.
     let initialFramePending=true;
-    let initialFrameAnchored=false;
     let startFrameInterrupted=false;
+    function initialFrameTarget(height,max){
+      const selected=positionFor(steps[state.index]);
+      const firstSmall=steps.findIndex(item=>
+        item.title==='Avemaría'&&item.m===0&&item.n===1&&item.bead===1);
+      const opening=!state.chapletActive&&firstSmall>=0&&state.index<firstSmall;
+      const atSharedClosing=steps[state.index]?.m===4&&
+        selected.type==='loop'&&selected.bead===0&&selected.completed===55;
+      if(opening||selected.type==='cross'||selected.phase==='closing'||
+         atSharedClosing)return max;
+      if(selected.type==='loop'&&selected.bead>=22&&selected.bead<=28)
+        return 0;
+      return Math.max(0,Math.min(max,selected.y-height*.5));
+    }
     function restoreInitialFrame(){
-      if(!initialFramePending&&!initialFrameAnchored)return;
-      if(state.rosaryViewLayout!=='physical'||
-         state.index!==launchPrayerIndex||startFrameInterrupted){
+      if(!initialFramePending)return;
+      if(state.rosaryViewLayout!=='physical'||startFrameInterrupted){
         initialFramePending=false;
-        initialFrameAnchored=false;
         return;
       }
-      // No basta con que exista el SVG: es imprescindible que el
-      // viewport ya tenga overflow y altura medidos por el CSS.
+      // Esperar al estilo y a las dimensiones reales de WebView.
       if(getComputedStyle(viewport).overflowY!=='auto')return;
       const height=viewport.clientHeight;
-      const end=viewport.scrollHeight-height;
-      if(height<=0||end<=1)return;
-      // Mantener la cruz durante la extracción de la funda.
-      // El progreso se conserva, pero todavía no se encuadra su cuenta.
-      if(resumeAtCrossPending){
-        viewport.scrollTop=end;
-        autoFollowTarget=null;
-        initialFramePending=false;
-        initialFrameAnchored=true;
-        return;
-      }
-      viewport.scrollTop=end;
+      const max=viewport.scrollHeight-height;
+      if(height<=0||max<=1)return;
+      viewport.scrollTop=initialFrameTarget(height,max);
       autoFollowTarget=null;
       initialFramePending=false;
-      // Hasta que el usuario empiece a rezar o desplace la cadena,
-      // mantener la cruz en el fondo si Android reajusta las barras.
-      initialFrameAnchored=true;
     }
     // La opción «Reiniciar progreso» debe restaurar también el
     // encuadre inicial, incluso si ya está seleccionada la oración 0.
     window.rosarioPhysicalReset=()=>{
-      resumeAtCrossPending=false;
-      animateResumeFollow=false;
+      initialFramePending=false;
       autoFollowTarget=null;
       displacedManually=false;
       beforeMode='';
@@ -360,7 +353,6 @@
       displacedManually=true;
       startFrameInterrupted=true;
       initialFramePending=false;
-      initialFrameAnchored=false;
     }
     viewport.addEventListener('pointerdown',clearAutoFollow,{passive:true});
     viewport.addEventListener('touchstart',clearAutoFollow,{passive:true});
@@ -486,27 +478,7 @@
       }
       return{type:'cross',phase:'opening',y:CROSS_Y,completed:0};
     }
-    // Preparar el encuadre antes de avanzar, sin pintar la oración
-    // anterior ni consumir el primer toque tras una actualización.
-    // El render() inmediato de advance() enfoca el NUEVO paso.
-    window.rosarioPhysicalResumeFromCross=()=>{
-      if(!resumeAtCrossPending||state.rosaryViewLayout!=='physical')
-        return;
-      resumeAtCrossPending=false;
-      initialFramePending=false;
-      initialFrameAnchored=false;
-      startFrameInterrupted=true;
-      autoFollowTarget=null;
-      displacedManually=true;
-      animateResumeFollow=true;
-      beforeMode='';
-      beforeIndex=-1;
-    };
     function paint(){
-      if(resumeAtCrossPending&&state.index!==launchPrayerIndex){
-        resumeAtCrossPending=false;
-        initialFrameAnchored=false;
-      }
       // El CSS controla solamente el brillo, nunca la geometría ni la
       // navegación. Cambiar de modo no afecta el progreso del rosario.
       document.body.dataset.rosaryHaloMode=state.rosaryHaloMode;
@@ -527,10 +499,6 @@
         autoFollowTarget=null;
         return;
       }
-      if(initialFramePending&&state.index!==launchPrayerIndex)
-        initialFramePending=false;
-      if(initialFrameAnchored&&state.index!==launchPrayerIndex)
-        initialFrameAnchored=false;
       const selected=positionFor(steps[state.index]);
       const completed=Math.max(0,Math.min(55,selected.completed||0));
       // El recorrido se acumula: el lado izquierdo NO se vuelve gris
@@ -632,8 +600,6 @@
         // Después de un desplazamiento manual el siguiente avance
         // debe volver a la cuenta activa, esté a la distancia que esté.
         let restoreActiveBead=displacedManually;
-        const smoothResumedFocus=animateResumeFollow;
-        animateResumeFollow=false;
         displacedManually=false;
 
         const entering=beforeMode!=='physical';
@@ -680,23 +646,15 @@
         let target=previous;
 
         if(entering){
-          // Al abrir con progreso guardado, mantener la cruz hasta el
-          // siguiente toque, sin desplazar el SVG durante la extracción.
-          if(resumeAtCrossPending){
+          // Al recuperar una sesión, la oración y su cuenta ya están
+          // en la posición correcta: el toque siguiente sólo avanza.
+          if(selected.type==='cross'||openingBeforeFirstSmall||
+             atClosing||atFifthClosingBead){
             target=finalTop;
-          }else{
-          // Al iniciar un rosario nuevo, la cruz debe quedar completa
-          // en el límite inferior real, igual que al terminarlo.
-          // Esto cubre primer uso, recarga con progreso 0 y reinicio.
-          if(initialFramePending&&state.index===launchPrayerIndex ||
-             selected.type==='cross'&&selected.phase==='opening' ||
-             state.index===0&&selected.phase==='opening'){
-            target=finalTop;
-          }else if(atClosing||atFifthClosingBead){
-            target=finalTop;
+          }else if(selected.type==='loop'&&bead>=22&&bead<=28){
+            target=0;
           }else if(selected.type==='loop'||selected.type==='intro'){
             target=clamp(selected.y-height*.5);
-          }
           }
         }else if(keepFinalFraming&&(priorInFinalSection||goingForward)){
           // El scroll inferior se recupera AL INICIAR las oraciones
@@ -784,7 +742,7 @@
           // interpolando el anterior. El swipe conserva su scroll nativo.
           const distant=(!sequential||restoreActiveBead)&&
             Math.abs(target-currentTop)>height*.95;
-          if((smoothResumedFocus||!entering&&!distant)&&
+          if(!entering&&!distant&&
              typeof viewport.scrollTo==='function'){
             viewport.scrollTo({top:target,behavior:'smooth'});
           }else{
@@ -1119,7 +1077,7 @@
     requestAnimationFrame(restoreInitialFrame);
     if(typeof ResizeObserver!=='undefined'){
       const resizeObserver=new ResizeObserver(()=>{
-        if(initialFramePending||initialFrameAnchored)
+        if(initialFramePending)
           requestAnimationFrame(restoreInitialFrame);
       });
       resizeObserver.observe(viewport);
@@ -1135,11 +1093,10 @@
       viewport.scrollTop=previousScroll;
       beforeIndex=state.index;
       paint();
-      if(initialFramePending||initialFrameAnchored)
+      if(initialFramePending)
         requestAnimationFrame(restoreInitialFrame);
     });
-    // La cuerda cambia con la fecha; comenzar con la cruz y no con el
-    // desplazamiento de la víspera.
+    // La cuerda cambia con la fecha sin perder la cuenta actual.
     const checkDailyThread=()=>{
       if(drawnThreadDate===threadDateKey())return;
       draw();paint();
