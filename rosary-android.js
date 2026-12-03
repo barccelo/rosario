@@ -143,7 +143,7 @@
     const sensitivityHeader=document.createElement('div');
     sensitivityHeader.className='android-back-tap-sensitivity-header';
     const sensitivityLabel=document.createElement('label');
-    sensitivityLabel.textContent='Sensibilidad';
+    sensitivityLabel.textContent='Tolerancia del patrón';
     const sensitivityValue=document.createElement('output');
     sensitivityValue.className='android-back-tap-sensitivity-value';
     const sensitivity=document.createElement('input');
@@ -154,15 +154,15 @@
     sensitivity.value=String(backTapSensitivity);
     sensitivity.id='androidBackTapSensitivity';
     sensitivityLabel.htmlFor=sensitivity.id;
-    sensitivity.setAttribute('aria-label','Sensibilidad del doble toque trasero');
+    sensitivity.setAttribute('aria-label','Tolerancia del patrón de doble toque trasero');
     sensitivity.disabled=!backTapAvailable||!backTapEnabled;
     sensitivityHeader.append(sensitivityLabel,sensitivityValue);
     const limits=document.createElement('div');
     limits.className='android-back-tap-limits';
     const left=document.createElement('span');
-    left.textContent='Menor';
+    left.textContent='Más estricto';
     const right=document.createElement('span');
-    right.textContent='Mayor';
+    right.textContent='Más flexible';
     limits.append(left,right);
     // El control táctil permanece accesible, pero su apariencia nativa
     // se oculta: algunos WebView agrandan la pista a más de 50 px.
@@ -198,8 +198,8 @@
     sensitivity.addEventListener('input',updateGesture);
     syncSensitivityUI();
 
-    // Calibración REAL: seis dobles toques, dos muestras de movimiento
-    // sin golpes y dos dobles toques de comprobación. La medición es
+    // Calibración de patrones: seis dobles toques, tres roces del dedo,
+    // dos movimientos normales y dos dobles toques de comprobación. Es
     // nativa y no depende del detector anterior, que podía fallar.
     const calibrationStatus=document.createElement('div');
     calibrationStatus.className='android-backtap-status';
@@ -240,37 +240,46 @@
     actionRow.append(captureButton,cancelButton);
     wizard.append(stepLabel,progressTrack,instruction,feedback,actionRow);
     let calibrating=false,calibrationCompleted=0;
+    const TOTAL_SAMPLES=13;
     const instructionFor=completed=>{
       if(completed<6)return 'Sujeta el teléfono como cuando rezas y da un doble toque detrás. Repite el mismo gesto en cada muestra.';
-      if(completed<8)return 'Mueve el teléfono como lo haces normalmente, SIN golpearlo. Esto ayuda a rechazar avances accidentales.';
-      return 'Prueba el doble toque nuevamente. Debe coincidir con el patrón aprendido antes de activarlo.';
+      if(completed<9)return 'Desliza o acaricia con el dedo la parte trasera, sin golpearla. Hazlo como cuando se activaba accidentalmente.';
+      if(completed<11)return 'Mueve el teléfono de forma habitual, sin tocar su parte trasera.';
+      return 'Prueba dos dobles toques. El patrón debe coincidir con los golpes aprendidos y diferenciarse de los roces.';
     };
     const stepFor=completed=>{
       if(completed<6)return 'Aprender tus toques · '+(completed+1)+' de 6';
-      if(completed<8)return 'Distinguir movimientos · '+(completed-5)+' de 2';
-      return 'Comprobar el patrón · '+(completed-7)+' de 2';
+      if(completed<9)return 'Descartar roces · '+(completed-5)+' de 3';
+      if(completed<11)return 'Descartar movimiento · '+(completed-8)+' de 2';
+      return 'Comprobar el patrón · '+(completed-10)+' de 2';
     };
     const refreshCalibrated=()=>{
       statusText.textContent=backTapCalibrated?
-        'Calibración guardada':'Calibración pendiente';
+        'Patrón personal guardado':'Recalibración necesaria · registrar también los roces';
       calibrationStatus.classList.toggle('is-ready',backTapCalibrated);
       calibrateButton.textContent=backTapCalibrated?
         'Volver a calibrar':'Calibrar mis toques';
-      gestureEnabled.disabled=!backTapAvailable||calibrating;
-      sensitivity.disabled=!backTapAvailable||!backTapEnabled||calibrating;
+      // Un perfil anterior no conoce los roces. Hasta recalibrar, no
+      // ofrecer un interruptor que aparenta funcionar.
+      if(!backTapCalibrated)gestureEnabled.checked=false;
+      gestureEnabled.disabled=!backTapAvailable||!backTapCalibrated||calibrating;
+      sensitivity.disabled=!backTapAvailable||!backTapEnabled||
+        !backTapCalibrated||calibrating;
     };
     const displayStep=completed=>{
-      calibrationCompleted=Math.max(0,Math.min(10,completed));
+      calibrationCompleted=Math.max(0,Math.min(TOTAL_SAMPLES,completed));
       stepLabel.textContent=stepFor(calibrationCompleted);
-      progressFill.style.width=(calibrationCompleted*10)+'%';
+      progressFill.style.width=(calibrationCompleted/TOTAL_SAMPLES*100)+'%';
       instruction.textContent=instructionFor(calibrationCompleted);
-      captureButton.textContent=calibrationCompleted>=6&&calibrationCompleted<8?
-        'Registrar movimiento':'Registrar doble toque';
+      captureButton.textContent=calibrationCompleted>=6&&calibrationCompleted<9
+        ?'Registrar roce'
+        :calibrationCompleted>=9&&calibrationCompleted<11
+          ?'Registrar movimiento':'Registrar doble toque';
       captureButton.disabled=false;
       cancelButton.disabled=false;
     };
     window.rosarioBackTapCalibrationEvent=(event,done,total,message)=>{
-      const count=Math.max(0,Math.min(10,Number(done)||0));
+      const count=Math.max(0,Math.min(TOTAL_SAMPLES,Number(done)||0));
       if(event==='complete'){
         calibrating=false;
         backTapCalibrated=true;
@@ -309,7 +318,7 @@
       calibrating=true;
       wizard.hidden=false;
       displayStep(0);
-      feedback.textContent='Se recogerán 6 dobles toques, 2 movimientos sin golpes y 2 pruebas finales. La aplicación no avanzará durante este proceso.';
+      feedback.textContent='Harás 6 dobles toques, 3 roces con el dedo, 2 movimientos sin golpes y 2 pruebas finales. No se avanzarán oraciones durante este proceso.';
       refreshCalibrated();
       try{
         window.RosarioAndroid.beginBackTapCalibration();

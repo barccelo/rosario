@@ -30,10 +30,13 @@ final class BackTapDetector implements SensorEventListener {
 
     private static final String PREFS = "rosario_back_tap";
     private static final int TRAIN = 6;
+    private static final int SCRATCH = 3;
     private static final int MOVEMENT = 2;
     private static final int VERIFY = 2;
-    private static final int TOTAL = TRAIN + MOVEMENT + VERIFY;
-    private static final int PROFILE_VERSION = 1;
+    private static final int TOTAL = TRAIN + SCRATCH + MOVEMENT + VERIFY;
+    // v1 sólo guardaba amplitud y tiempo: no podía distinguir roces.
+    // Recalibrar una vez con ejemplos reales de deslizamiento del dedo.
+    private static final int PROFILE_VERSION = 2;
 
     private final SensorManager sensors;
     private final Sensor motion;
@@ -47,12 +50,19 @@ final class BackTapDetector implements SensorEventListener {
     private final List<Frame> captureFrames = new ArrayList<>();
     private final List<Frame> liveFrames = new ArrayList<>();
     private final List<Pair> positives = new ArrayList<>();
-    private final List<Float> negatives = new ArrayList<>();
+    private final List<Pair> negatives = new ArrayList<>();
+    private final List<Pair> trainedPositives = new ArrayList<>();
+    private final List<Pair> trainedNegatives = new ArrayList<>();
 
     private volatile boolean hasProfile;
     private float trainedThreshold;
     private long trainedGap;
     private float trainedAxialShare;
+    private float trainedWidth;
+    private float trainedActivity;
+    private float trainedQuiet;
+    private float trainedExtraPeaks;
+    private long trainedGapTolerance;
     private boolean enabled, foreground, focused, praying, listening;
     private boolean calibration, capturing, recording;
     private int completed;
@@ -82,22 +92,127 @@ final class BackTapDetector implements SensorEventListener {
         final long at;
         final float magnitude;
         final float axialShare;
-        Peak(long at,float magnitude,float axialShare) {
+        final float width;
+        final float sharpness;
+        Peak(long at,float magnitude,float axialShare,float width,float sharpness) {
             this.at=at;this.magnitude=magnitude;this.axialShare=axialShare;
+            this.width=width;this.sharpness=sharpness;
         }
     }
 
+    // Huella de cada doble golpe, no sólo dos umbrales de fuerza:
+    // intervalo, duración de pulsos, actividad de roce entre ellos,
+    // reposo, impactos adicionales y forma abrupta de los picos.
     private static final class Pair {
         final float minimum;
         final long separation;
         final long secondAt;
         final float axialShare;
-        Pair(Peak a,Peak b) {
+        final float width;
+        final float activity;
+        final float quiet;
+        final float sharpness;
+        final float extras;
+
+        Pair(Peak a,Peak b,List<Frame> samples,List<Peak> peaks) {
             minimum=Math.min(a.magnitude,b.magnitude);
             separation=b.at-a.at;
             secondAt=b.at;
             axialShare=(a.axialShare+b.axialShare)*.5f;
+            width=(a.width+b.width)*.5f;
+            sharpness=(a.sharpness+b.sharpness)*.5f;
+            float energy=0;
+            int background=0,between=0,calm=0;
+            for(Frame f:samples){
+                if(f.at>=a.at-190L&&f.at<=b.at+190L&&
+                    Math.abs(f.at-a.at)>75L&&Math.abs(f.at-b.at)>75L){
+                    energy+=Math.min(3f,f.strength/Math.max(.6f,minimum));
+                    background++;
+                }
+                if(f.at>a.at+35L&&f.at<b.at-25L){
+                    between++;
+                    if(f.strength<minimum*.45f)calm++;
+                }
+            }
+            activity=background==0?0:energy/background;
+            quiet=between==0?0:(float)calm/between;
+            int extra=0;
+            for(Peak p:peaks)if(p.at>=a.at-190L&&p.at<=b.at+190L&&
+                Math.abs(p.at-a.at)>75L&&Math.abs(p.at-b.at)>75L&&
+                p.magnitude>minimum*.48f)extra++;
+            extras=extra;
         }
+
+        // Restaurar una plantilla guardada: no es una muestra cruda.
+        Pair(float minimum,long separation,float axialShare,float width,
+             float activity,float quiet,float sharpness,float extras){
+            this.minimum=minimum;this.separation=separation;
+            this.secondAt=0L;this.axialShare=axialShare;this.width=width;
+            this.activity=activity;this.quiet=quiet;
+            this.sharpness=sharpness;this.extras=extras;
+        }
+
+        String encoded(){
+            return minimum+","+separation+","+axialShare+","+width+","+
+                activity+","+quiet+","+sharpness+","+extras;
+        }
+        static Pair decode(String raw){
+            try{
+                String[] p=raw.split(",");
+                if(p.length!=8)return null;
+                float min=Float.parseFloat(p[0]);
+                long gap=Long.parseLong(p[1]);
+                float axial=Float.parseFloat(p[2]),width=Float.parseFloat(p[3]);
+                float activity=Float.parseFloat(p[4]),quiet=Float.parseFloat(p[5]);
+                float sharp=Float.parseFloat(p[6]),extra=Float.parseFloat(p[7]);
+                if(!Float.isFinite(min)||!Float.isFinite(axial)||
+                   !Float.isFinite(width)||!Float.isFinite(activity)||
+                   !Float.isFinite(quiet)||!Float.isFinite(sharp)||
+                   !Float.isFinite(extra)||gap<120||gap>750||
+                   min<.1f||min>90f||width<0||width>250f||
+                   activity<0||activity>3f||quiet<0||quiet>1f)return null;
+                return new Pair(min,gap,axial,width,activity,quiet,sharp,extra);
+            }catch(Exception ignored){return null;}
+        }
+    }
+
+    private static String encodePairs(List<Pair> pairs){
+        StringBuilder text=new StringBuilder();
+        for(Pair pair:pairs){
+            if(text.length()>0)text.append(";");
+            text.append(pair.encoded());
+        }
+        return text.toString();
+    }
+
+    private static boolean decodePairs(String encoded,List<Pair> into){
+        into.clear();
+        if(encoded==null||encoded.isEmpty())return true;
+        for(String raw:encoded.split(";")){
+            Pair pair=Pair.decode(raw);
+            if(pair==null){into.clear();return false;}
+            into.add(pair);
+        }
+        return true;
+    }
+
+    private static float signatureDistance(Pair a,Pair b){
+        float gap=Math.abs(a.separation-b.separation)/160f;
+        float width=Math.abs(a.width-b.width)/85f;
+        float background=Math.abs(a.activity-b.activity)/.65f;
+        float quiet=Math.abs(a.quiet-b.quiet)/.55f;
+        float sharp=Math.abs(a.sharpness-b.sharpness)/4f;
+        float extras=Math.abs(a.extras-b.extras)/3f;
+        float axis=Math.abs(a.axialShare-b.axialShare)/.45f;
+        return gap*.27f+width*.18f+background*.23f+
+            quiet*.12f+sharp*.08f+extras*.07f+axis*.05f;
+    }
+
+    private static float distanceTo(Pair candidate,List<Pair> references){
+        float minimum=Float.POSITIVE_INFINITY;
+        for(Pair reference:references)
+            minimum=Math.min(minimum,signatureDistance(candidate,reference));
+        return minimum;
     }
 
     BackTapDetector(Context context, Callback onTap, CalibrationCallback onCalibration) {
@@ -118,14 +233,35 @@ final class BackTapDetector implements SensorEventListener {
     boolean hasProfile(){return hasProfile;}
 
     private void loadProfile(){
+        hasProfile=false;
+        trainedPositives.clear();
+        trainedNegatives.clear();
         if(preferences.getInt("calibration_version",0)!=PROFILE_VERSION)return;
         float threshold=preferences.getFloat("calibration_threshold",0f);
         long gap=preferences.getLong("calibration_gap",0L);
         float axial=preferences.getFloat("calibration_axial",0f);
-        if(threshold>=.55f&&threshold<=35f&&gap>=130&&gap<=650){
+        float width=preferences.getFloat("calibration_width",0f);
+        float activity=preferences.getFloat("calibration_activity",-1f);
+        float quiet=preferences.getFloat("calibration_quiet",-1f);
+        float extras=preferences.getFloat("calibration_extras",-1f);
+        long tolerance=preferences.getLong("calibration_gap_tolerance",0L);
+        boolean decoded=decodePairs(preferences.getString("calibration_positive",""),
+                       trainedPositives)&&
+            decodePairs(preferences.getString("calibration_negative",""),
+                       trainedNegatives);
+        // Si un roce no produce ni siquiera un falso par, es una
+        // muestra negativa válida: no exigir que existan varios pares
+        // negativos. Las cinco capturas se validan por separado.
+        if(decoded&&trainedPositives.size()==TRAIN&&
+           preferences.getInt("calibration_negative_captures",0)==SCRATCH+MOVEMENT&&
+           threshold>=.55f&&threshold<=35f&&
+           gap>=130&&gap<=650&&width>=10&&width<=150&&
+           activity>=0&&activity<=3f&&quiet>=0&&quiet<=1&&
+           extras>=0&&tolerance>=40&&tolerance<=140){
             trainedThreshold=threshold;
-            trainedGap=gap;
-            trainedAxialShare=axial;
+            trainedGap=gap;trainedAxialShare=axial;trainedWidth=width;
+            trainedActivity=activity;trainedQuiet=quiet;
+            trainedExtraPeaks=extras;trainedGapTolerance=tolerance;
             hasProfile=true;
         }
     }
@@ -208,9 +344,12 @@ final class BackTapDetector implements SensorEventListener {
             recording=true;
             captureStart=SystemClock.elapsedRealtime();
             captureEnd=captureStart+2300L;
-            notifyCalibration("recording",completed>=TRAIN&&completed<TRAIN+MOVEMENT?
-                    "Mueve el teléfono sin golpear la parte trasera.":
-                    "Ahora da dos toques detrás del teléfono.");
+            notifyCalibration("recording",
+                    completed>=TRAIN&&completed<TRAIN+SCRATCH?
+                      "Desliza o acaricia con el dedo la parte trasera SIN golpearla.":
+                    completed>=TRAIN+SCRATCH&&completed<TRAIN+SCRATCH+MOVEMENT?
+                      "Mueve el teléfono sin golpear la parte trasera.":
+                      "Ahora da dos toques detrás del teléfono.");
         },700L);
         handler.postDelayed(()->{
             if(!calibration||!capturing||generation!=epoch)return;
@@ -237,94 +376,139 @@ final class BackTapDetector implements SensorEventListener {
         if(completed<TRAIN){
             Pair sample=findPair(captureFrames,.58f,130L,660L,0f);
             if(sample==null){
-                notifyCalibration("retry","No distinguí dos impactos claros. Repite el doble toque.");
+                notifyCalibration("retry","No distinguí dos golpes. Repite los dos toques.");
                 return;
             }
             positives.add(sample);
             completed++;
-        }else if(completed<TRAIN+MOVEMENT){
-            // El usuario marca explícitamente estas muestras como
-            // movimiento SIN toques. No es preciso detectar ningún gesto.
-            Pair motionPair=findPair(captureFrames,.58f,130L,660L,0f);
-            negatives.add(motionPair==null?0f:motionPair.minimum);
+        }else if(completed<TRAIN+SCRATCH+MOVEMENT){
+            // Muestras NEGATIVAS: tres roces con el dedo y dos movimientos
+            // sin golpe. Guardar la huella de cualquier falso par producido.
+            Pair negative=findPair(captureFrames,.42f,130L,720L,0f);
+            if(negative!=null)negatives.add(negative);
             completed++;
         }else{
             Pair verified=findPair(captureFrames,calibrationThreshold(),
                     activeGapMin(),activeGapMax(),trainedAxialShare);
-            if(verified==null){
-                notifyCalibration("retry","La prueba no coincidió con tu patrón. Repítela.");
+            if(verified==null||!matchesTrainedTaps(verified)){
+                notifyCalibration("retry",
+                    "El patrón no coincide todavía. Repite el doble toque.");
                 return;
             }
             completed++;
         }
-        if(completed==TRAIN+MOVEMENT && !buildCandidateProfile()){
-            completed=0;
-            positives.clear();negatives.clear();
+        if(completed==TRAIN+SCRATCH+MOVEMENT && !buildCandidateProfile()){
+            completed=0;positives.clear();negatives.clear();
             notifyCalibration("restart",
-                    "El movimiento y los golpes fueron demasiado parecidos. Calibra de nuevo con el teléfono sujeto firmemente.");
+                "Los roces se parecen demasiado a los golpes. Repite la calibración con golpes secos y roces normales.");
             return;
         }
         if(completed>=TOTAL){
             persistProfile();
-            calibration=false;
-            epoch++;
-            capturing=false;
-            recording=false;
+            calibration=false;epoch++;
+            capturing=false;recording=false;
             enabled=true;
             preferences.edit().putBoolean("enabled",true).apply();
             refresh();
             notifyCalibration("complete",
-                    "Calibración guardada. El doble toque ya puede avanzar.");
+                "Patrón aprendido y comprobado. El doble toque ya puede avanzar.");
             return;
         }
         if(completed==TRAIN){
             notifyCalibration("progress",
-                    "Ahora registra dos movimientos habituales SIN tocar la parte trasera.");
-        }else if(completed==TRAIN+MOVEMENT){
+                "Ahora registra tres roces del dedo por detrás, sin golpes.");
+        }else if(completed==TRAIN+SCRATCH){
             notifyCalibration("progress",
-                    "Patrón aprendido. Comprueba dos dobles toques de prueba.");
+                "Ahora registra dos movimientos normales del teléfono.");
+        }else if(completed==TRAIN+SCRATCH+MOVEMENT){
+            notifyCalibration("progress",
+                "El patrón está aprendido. Comprueba dos dobles toques.");
         }else{
             notifyCalibration("progress","Muestra registrada.");
         }
     }
 
     private boolean buildCandidateProfile(){
-        if(positives.size()!=TRAIN||negatives.size()!=MOVEMENT)return false;
-        ArrayList<Float> values=new ArrayList<>(),axes=new ArrayList<>();
-        float minPositive=Float.MAX_VALUE;
-        for(Pair p:positives){
-            values.add(p.minimum);axes.add(p.axialShare);
-            minPositive=Math.min(minPositive,p.minimum);
+        if(positives.size()!=TRAIN)return false;
+        ArrayList<Float> values=new ArrayList<>(),axes=new ArrayList<>(),
+            widths=new ArrayList<>(),activities=new ArrayList<>(),
+            quiets=new ArrayList<>(),extras=new ArrayList<>();
+        long minGap=Long.MAX_VALUE,maxGap=0;
+        for(Pair pair:positives){
+            values.add(pair.minimum);axes.add(pair.axialShare);
+            widths.add(pair.width);activities.add(pair.activity);
+            quiets.add(pair.quiet);extras.add(pair.extras);
+            minGap=Math.min(minGap,pair.separation);
+            maxGap=Math.max(maxGap,pair.separation);
         }
-        float medianStrength=median(values);
-        float strongestMovement=Math.max(negatives.get(0),negatives.get(1));
-        // Permitir fluctuaciones naturales entre toques, pero impedir
-        // que una sacudida conocida alcance el umbral aprendido.
-        float safeThreshold=Math.max(.56f,Math.max(medianStrength*.40f,
-                strongestMovement*1.18f));
-        if(safeThreshold>minPositive*.94f)return false;
-        trainedThreshold=safeThreshold;
         trainedGap=medianGap(positives);
+        trainedGapTolerance=Math.max(55L,Math.min(125L,(maxGap-minGap)/2L+48L));
+        trainedThreshold=Math.max(.56f,median(values)*.35f);
         trainedAxialShare=median(axes);
-        return true;
+        trainedWidth=median(widths);
+        trainedActivity=median(activities);
+        trainedQuiet=median(quiets);
+        trainedExtraPeaks=median(extras);
+        trainedPositives.clear();trainedPositives.addAll(positives);
+        trainedNegatives.clear();trainedNegatives.addAll(negatives);
+
+        // Una calibración con roces prácticamente idénticos a los golpes
+        // no puede garantizar fiabilidad: rechazarla antes de activarla.
+        for(Pair pair:positives){
+            float positive=distanceTo(pair,trainedPositives);
+            float negative=distanceTo(pair,trainedNegatives);
+            if(negative<.12f && positive<.12f)return false;
+        }
+        return trainedWidth>=10f&&trainedWidth<=150f &&
+            trainedActivity<2.8f&&trainedGap>=130&&trainedGap<=650;
     }
 
     private float calibrationThreshold(){
-        float factor=1.16f-(sensitivity-1)*.035f;
+        // La coincidencia con el patrón manda. El deslizador sólo ajusta
+        // la amplitud mínima ligeramente, sin aceptar roces por fuerza.
+        float factor=1.05f-(sensitivity-1)*.012f;
         return Math.max(.54f,trainedThreshold*factor);
     }
     private long activeGapMin(){
-        return Math.max(130L,trainedGap-180L);
+        return Math.max(130L,trainedGap-trainedGapTolerance);
     }
     private long activeGapMax(){
-        return Math.min(700L,trainedGap+210L);
+        return Math.min(700L,trainedGap+trainedGapTolerance);
+    }
+
+    private boolean matchesTrainedTaps(Pair pair){
+        if(trainedPositives.size()<TRAIN)return false;
+        if(Math.abs(pair.separation-trainedGap)>trainedGapTolerance)return false;
+        if(pair.width>Math.min(155f,Math.max(trainedWidth*1.85f,trainedWidth+34f)))
+            return false;
+        if(pair.activity>Math.min(1.45f,
+              Math.max(trainedActivity*2.1f+.18f,trainedActivity+.32f)))
+            return false;
+        if(pair.extras>Math.max(trainedExtraPeaks+1.5f,2.5f))return false;
+        if(trainedQuiet>.20f&&pair.quiet<trainedQuiet*.43f)return false;
+        float positive=distanceTo(pair,trainedPositives);
+        // Ajuste de sensibilidad sobre la SIMILITUD, no como detector
+        // independiente basado en la fuerza de aceleración.
+        float allowed=.43f+(sensitivity-5)*.019f;
+        if(positive>allowed)return false;
+        float negative=distanceTo(pair,trainedNegatives);
+        return Float.isInfinite(negative)||positive+.045f<negative*.84f;
     }
 
     private void persistProfile(){
         preferences.edit().putInt("calibration_version",PROFILE_VERSION)
           .putFloat("calibration_threshold",trainedThreshold)
           .putLong("calibration_gap",trainedGap)
-          .putFloat("calibration_axial",trainedAxialShare).apply();
+          .putFloat("calibration_axial",trainedAxialShare)
+          .putFloat("calibration_width",trainedWidth)
+          .putFloat("calibration_activity",trainedActivity)
+          .putFloat("calibration_quiet",trainedQuiet)
+          .putFloat("calibration_extras",trainedExtraPeaks)
+          .putLong("calibration_gap_tolerance",trainedGapTolerance)
+          .putString("calibration_positive",encodePairs(trainedPositives))
+          .putString("calibration_negative",encodePairs(trainedNegatives))
+          .putInt("calibration_negative_captures",SCRATCH+MOVEMENT)
+          .apply();
         hasProfile=true;
     }
 
@@ -346,16 +530,25 @@ final class BackTapDetector implements SensorEventListener {
             if(current.strength<threshold||current.strength<before.strength||
                     current.strength<after.strength||
                     current.rotation>2.2f||current.slowMotion>5.2f)continue;
-            // Un impacto es un pico aislado, no una oscilación sostenida.
-            long t=current.at;
+            long time=current.at;
             int start=i,end=i;
-            while(start>0&&t-samples.get(start-1).at<165&&
-                    samples.get(start-1).strength>current.strength*.60f)start--;
-            while(end+1<samples.size()&&samples.get(end+1).at-t<165&&
-                    samples.get(end+1).strength>current.strength*.60f)end++;
-            if(samples.get(end).at-samples.get(start).at>200L)continue;
-            Peak candidate=new Peak(t,current.strength,current.axial);
-            if(!peaks.isEmpty()&&t-peaks.get(peaks.size()-1).at<100L){
+            while(start>0&&time-samples.get(start-1).at<165&&
+                  samples.get(start-1).strength>current.strength*.55f)start--;
+            while(end+1<samples.size()&&samples.get(end+1).at-time<165&&
+                  samples.get(end+1).strength>current.strength*.55f)end++;
+            float width=Math.max(10L,samples.get(end).at-samples.get(start).at);
+            if(width>190f)continue;
+            float shoulder=0;int n=0;
+            for(Frame f:samples){
+                long distance=Math.abs(f.at-time);
+                if(distance>=60L&&distance<=145L){
+                    shoulder+=f.strength;n++;
+                }
+            }
+            float sharpness=(current.strength+.2f)/((n==0?0:shoulder/n)+.2f);
+            Peak candidate=new Peak(time,current.strength,current.axial,
+                    width,Math.min(20f,sharpness));
+            if(!peaks.isEmpty()&&time-peaks.get(peaks.size()-1).at<95L){
                 if(candidate.magnitude>peaks.get(peaks.size()-1).magnitude)
                     peaks.set(peaks.size()-1,candidate);
             }else peaks.add(candidate);
@@ -402,7 +595,7 @@ final class BackTapDetector implements SensorEventListener {
                 if(total>0&&busy>total*.42f)continue;
                 if(small>best){
                     best=small;
-                    strongest=new Pair(first,second);
+                    strongest=new Pair(first,second,frames,peaks);
                 }
             }
         }
@@ -460,7 +653,8 @@ final class BackTapDetector implements SensorEventListener {
         lastEvaluate=now;
         Pair pair=findPair(liveFrames,calibrationThreshold(),
                 activeGapMin(),activeGapMax(),trainedAxialShare);
-        if(pair!=null&&now-pair.secondAt>=85L&&
+        if(pair!=null&&matchesTrainedTaps(pair)&&
+                now-pair.secondAt>=125L&&
                 now-pair.secondAt<400L){
             cooldownUntil=now+1100L;
             liveFrames.clear();
