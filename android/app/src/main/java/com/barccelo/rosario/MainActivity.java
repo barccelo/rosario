@@ -47,11 +47,6 @@ public final class MainActivity extends Activity {
     private static final String ROOT =
             "https://appassets.androidplatform.net/assets/www/index.html";
     private WebView webView;
-    private BackTapDetector backTapDetector;
-    private static final String BACK_TAP_PREFERENCES = "rosario_back_tap";
-    private static final String BACK_TAP_ENABLED = "enabled";
-    private static final String BACK_TAP_SENSITIVITY = "sensitivity";
-    private static final String BACK_TAP_SCALE_V2 = "sensitivity_scale_v2";
     private volatile boolean prayerActive = false;
     private volatile boolean upIsSystem = false;
     private volatile boolean downIsSystem = false;
@@ -142,34 +137,6 @@ public final class MainActivity extends Activity {
         }, "Rosario-GitHub-Updates").start();
     }
 
-    // Migrar la preferencia anterior (1 Normal, 2 Alta) a la
-    // escala real de 10 niveles, una sola vez. No reinterpretar después
-    // las preferencias 1 y 2 introducidas por el nuevo deslizador.
-    private int storedBackTapSensitivity() {
-        SharedPreferences p=getSharedPreferences(BACK_TAP_PREFERENCES,MODE_PRIVATE);
-        int level=p.getInt(BACK_TAP_SENSITIVITY,1);
-        if (!p.getBoolean(BACK_TAP_SCALE_V2,false)) {
-            level=level==2?8:5;
-            p.edit().putInt(BACK_TAP_SENSITIVITY,level)
-                .putBoolean(BACK_TAP_SCALE_V2,true).apply();
-        }
-        return Math.max(1,Math.min(10,level));
-    }
-
-    // Eventos de calibración disponibles para la pantalla de Ajustes.
-    // JavaScript sólo presenta el asistente; los sensores y el modelo
-    // permanecen en la APK, también sin conexión a Internet.
-    private void sendBackTapCalibration(String type,int completed,int total,String message){
-        final String javascript=
-            "window.rosarioBackTapCalibrationEvent&&"+
-            "window.rosarioBackTapCalibrationEvent("+
-            JSONObject.quote(type)+","+completed+","+total+","+
-            JSONObject.quote(message)+")";
-        runOnUiThread(()->{
-            if(webView!=null&&!isFinishing())webView.evaluateJavascript(javascript,null);
-        });
-    }
-
     // Los patrones de un pulso se reproducen con un único tramo
     // continuo de vibración. Nunca insertar una pausa artificial: algunos
     // motores interpretan incluso 8 ms de silencio como dos pulsos.
@@ -178,53 +145,6 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void setPrayerActive(boolean active) {
             prayerActive = active;
-            runOnUiThread(() -> {
-                if (backTapDetector != null) backTapDetector.setPraying(active);
-            });
-        }
-
-        // Exclusivo de APK: el navegador no instala ni lee sensores.
-        @JavascriptInterface
-        public String getBackTapSettings() {
-            SharedPreferences p=getSharedPreferences(BACK_TAP_PREFERENCES,MODE_PRIVATE);
-            return (p.getBoolean(BACK_TAP_ENABLED,false)?"1":"0")+"|"+
-                storedBackTapSensitivity()+"|"+
-                (backTapDetector!=null&&backTapDetector.available()?"1":"0")+"|"+
-                (backTapDetector!=null&&backTapDetector.hasProfile()?"1":"0");
-        }
-
-        @JavascriptInterface
-        public void configureBackTap(boolean active, int sensitivity) {
-            final int level=Math.max(1,Math.min(10,sensitivity));
-            getSharedPreferences(BACK_TAP_PREFERENCES,MODE_PRIVATE).edit()
-                .putBoolean(BACK_TAP_ENABLED,active)
-                .putInt(BACK_TAP_SENSITIVITY,level)
-                .putBoolean(BACK_TAP_SCALE_V2,true)
-                .apply();
-            runOnUiThread(() -> {
-                if (backTapDetector != null) backTapDetector.configure(active,level);
-            });
-        }
-
-        @JavascriptInterface
-        public void beginBackTapCalibration() {
-            runOnUiThread(()->{
-                if(backTapDetector!=null)backTapDetector.beginCalibration();
-            });
-        }
-
-        @JavascriptInterface
-        public void captureBackTapCalibration() {
-            runOnUiThread(()->{
-                if(backTapDetector!=null)backTapDetector.captureCalibrationSample();
-            });
-        }
-
-        @JavascriptInterface
-        public void cancelBackTapCalibration() {
-            runOnUiThread(()->{
-                if(backTapDetector!=null)backTapDetector.cancelCalibration();
-            });
         }
 
         @JavascriptInterface
@@ -674,19 +594,6 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
 
-        // El sensor escucha únicamente con Rosario visible y rezando.
-        backTapDetector=new BackTapDetector(this,()->{
-            if (webView != null && prayerActive && !isFinishing()) {
-                webView.evaluateJavascript(
-                    "window.rosarioBackTapAdvance&&window.rosarioBackTapAdvance()",null);
-            }
-        },this::sendBackTapCalibration);
-        SharedPreferences backTapPreferences=getSharedPreferences(
-            BACK_TAP_PREFERENCES,MODE_PRIVATE);
-        backTapDetector.configure(
-            backTapPreferences.getBoolean(BACK_TAP_ENABLED,false),
-            storedBackTapSensitivity());
-
         webView = new WebView(this);
         webView.setBackgroundColor(Color.rgb(32, 41, 36));
         // Prevent Android 12+ edge stretch from visually spreading bead columns.
@@ -766,7 +673,6 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (backTapDetector != null) backTapDetector.setForeground(true);
         // El permiso se puede conceder o revocar en Ajustes de Android.
         // Reprogramar con la modalidad disponible al regresar a Rosario.
         if (webView != null) {
@@ -787,15 +693,8 @@ public final class MainActivity extends Activity {
     }
 
     @Override
-    protected void onPause() {
-        if (backTapDetector != null) backTapDetector.setForeground(false);
-        super.onPause();
-    }
-
-    @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (backTapDetector != null) backTapDetector.setFocused(hasFocus);
         // Los diálogos del sistema y el cambio de aplicación pueden
         // devolver las barras: restaurarlas sólo si sigue activado el
         // modo inmersivo elegido por el usuario.
@@ -848,10 +747,6 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         prayerActive = false;
-        if (backTapDetector != null) {
-            backTapDetector.close();
-            backTapDetector = null;
-        }
         if (webView != null) {
             webView.destroy();
             webView = null;

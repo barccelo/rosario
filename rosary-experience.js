@@ -3,15 +3,6 @@
   'use strict';
   const byId=id=>document.getElementById(id);
 
-  // Preferencia visual por dispositivo: conservar los signos litúrgicos
-  // por defecto. Ocultarlos afecta sólo a la rueda de letanías; el texto
-  // y el resto de las respuestas siguen íntegros.
-  function applyLitanyMarkPreference(){
-    document.body.classList.toggle('rosario-litany-marks-hidden',
-      state.litanyShowMarks===false);
-  }
-  applyLitanyMarkPreference();
-
   window.rosarioMeditationText=(group,index)=>{
     const custom=state.meditationEdits?.[group]?.[index];
     if(typeof custom==='string')return custom;
@@ -206,16 +197,6 @@
     });
     darkModeToggle.classList.add('rosario-appearance-theme-setting');
     buckets.appearance.unshift(darkModeToggle);
-    // Prueba reversible de presentación: quitar sólo V./R. de las
-    // letanías y liberar la anchura del recuadro central.
-    const litanyMarksToggle=makeToggle('Mostrar V. y R. en las letanías',
-      state.litanyShowMarks!==false,enabled=>{
-        state.litanyShowMarks=enabled;
-        persist();
-        applyLitanyMarkPreference();
-      });
-    litanyMarksToggle.classList.add('rosario-litany-marks-setting');
-    buckets.appearance.push(litanyMarksToggle);
     // La posición de la camándula es una preferencia visual.
     const sideRow=document.createElement('label');
     sideRow.className='rosario-setup-choice rosario-appearance-side-setting';
