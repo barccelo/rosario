@@ -41,13 +41,13 @@
   // La APK detecta los golpes con sus propios sensores. Android/Good
   // Lock no envían sus gestos al navegador y Rosario no puede cambiar
   // la acción global configurada en RegiStar.
-  let backTapAvailable=false,backTapEnabled=false,backTapSensitivity=1;
+  let backTapAvailable=false,backTapEnabled=false,backTapSensitivity=5;
   try{
     const [active,level,available]=String(
       window.RosarioAndroid.getBackTapSettings()).split('|');
     backTapAvailable=available==='1';
     backTapEnabled=active==='1'&&backTapAvailable;
-    backTapSensitivity=level==='2'?2:1;
+    backTapSensitivity=Math.min(10,Math.max(1,parseInt(level,10)||5));
   }catch{}
   window.rosarioBackTapAdvance=()=>{
     if(document.hidden||document.getElementById('modal')?.open)return false;
@@ -135,37 +135,56 @@
     gestureEnabled.setAttribute('aria-label','Doble toque trasero para avanzar');
     gestureRow.append(gestureLabel,gestureEnabled);
 
-    const sensitivityRow=document.createElement('label');
-    sensitivityRow.className='android-setting-row';
-    const sensitivityLabel=document.createElement('span');
+    // Deslizador nativo de 10 niveles, conectado directamente al
+    // umbral de aceleración del detector de la APK.
+    const sensitivityRow=document.createElement('div');
+    sensitivityRow.className='android-back-tap-sensitivity';
+    const sensitivityHeader=document.createElement('div');
+    sensitivityHeader.className='android-back-tap-sensitivity-header';
+    const sensitivityLabel=document.createElement('label');
     sensitivityLabel.textContent='Sensibilidad';
-    const sensitivity=document.createElement('select');
-    [['1','Normal'],['2','Alta']].forEach(([value,text])=>{
-      const option=document.createElement('option');
-      option.value=value;option.textContent=text;
-      sensitivity.append(option);
-    });
+    const sensitivityValue=document.createElement('output');
+    sensitivityValue.className='android-back-tap-sensitivity-value';
+    const sensitivity=document.createElement('input');
+    sensitivity.type='range';
+    sensitivity.min='1';
+    sensitivity.max='10';
+    sensitivity.step='1';
     sensitivity.value=String(backTapSensitivity);
-    sensitivity.disabled=!backTapAvailable||!backTapEnabled;
+    sensitivity.id='androidBackTapSensitivity';
+    sensitivityLabel.htmlFor=sensitivity.id;
     sensitivity.setAttribute('aria-label','Sensibilidad del doble toque trasero');
-    sensitivityRow.append(sensitivityLabel,sensitivity);
-    const gestureHint=document.createElement('p');
-    gestureHint.className='android-back-tap-hint';
-    gestureHint.textContent=backTapAvailable
-      ?'Solo funciona mientras Rosario esté abierto y en la oración. Para evitar que Good Lock ejecute también tu otra acción, desactiva temporalmente Back-Tap de RegiStar con una rutina de Samsung al abrir Rosario.'
-      :'Este teléfono no dispone de un sensor de movimiento compatible.';
+    sensitivity.disabled=!backTapAvailable||!backTapEnabled;
+    sensitivityHeader.append(sensitivityLabel,sensitivityValue);
+    const limits=document.createElement('div');
+    limits.className='android-back-tap-limits';
+    const left=document.createElement('span');
+    left.textContent='Menor';
+    const right=document.createElement('span');
+    right.textContent='Mayor';
+    limits.append(left,right);
+    sensitivityRow.append(sensitivityHeader,sensitivity,limits);
+    const syncSensitivityUI=()=>{
+      const level=Math.min(10,Math.max(1,Number(sensitivity.value)||5));
+      sensitivityValue.textContent=level+' / 10';
+      sensitivity.setAttribute('aria-valuetext','Nivel '+level+' de 10');
+      sensitivity.style.setProperty('--backtap-progress',((level-1)/9*100)+'%');
+      sensitivity.disabled=!backTapEnabled||!backTapAvailable;
+      sensitivityRow.classList.toggle('is-disabled',sensitivity.disabled);
+    };
     const updateGesture=()=>{
       backTapEnabled=gestureEnabled.checked;
-      backTapSensitivity=Number(sensitivity.value)===2?2:1;
-      sensitivity.disabled=!backTapEnabled||!backTapAvailable;
+      backTapSensitivity=Math.min(10,Math.max(1,Number(sensitivity.value)||5));
+      syncSensitivityUI();
       try{
         window.RosarioAndroid.configureBackTap(
           backTapEnabled,backTapSensitivity);
       }catch{}
     };
     gestureEnabled.addEventListener('change',updateGesture);
-    sensitivity.addEventListener('change',updateGesture);
-    gesture.append(gestureTitle,gestureRow,sensitivityRow,gestureHint);
+    sensitivity.addEventListener('input',updateGesture);
+    syncSensitivityUI();
+    gesture.append(gestureTitle,gestureRow,sensitivityRow);
     root.append(gesture);
 
     const reminder=document.createElement('fieldset');

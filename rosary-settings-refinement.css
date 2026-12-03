@@ -333,3 +333,94 @@
   margin:0!important;padding:0 0 7px!important;
   font:600 17px/1.3 Georgia,serif!important;
 }
+
+/* Android · doble toque: filas independientes, sin tarjetas pegadas;
+   un deslizador con respuesta física continua en el detector nativo. */
+#modalContent .android-native-settings fieldset.android-back-tap-setting{
+  display:flex!important;
+  flex-direction:column!important;
+  gap:0!important;
+  margin:16px 0 0!important;
+  padding:0!important;
+  border:0!important;
+  min-width:0!important;
+}
+#modalContent .android-back-tap-setting legend{
+  margin:0 0 14px!important;
+  padding:0!important;
+}
+#modalContent .android-back-tap-setting > label.android-setting-row{
+  width:100%;
+  margin:0 0 14px!important;
+  min-height:58px!important;
+  padding:12px 15px!important;
+  border-radius:16px!important;
+}
+#modalContent .android-back-tap-sensitivity{
+  display:block;
+  width:100%;
+  min-width:0;
+  padding:15px 16px 13px;
+  margin:0!important;
+  border:1px solid var(--ui-outline,#9995);
+  border-radius:16px;
+  background:var(--ui-surface);
+  color:var(--ui-ink);
+  transition:opacity .16s ease;
+}
+#modalContent .android-back-tap-sensitivity.is-disabled{opacity:.52}
+#modalContent .android-back-tap-sensitivity-header{
+  display:flex;align-items:center;
+  justify-content:space-between;gap:12px;margin:0 0 16px;
+}
+#modalContent .android-back-tap-sensitivity-header label{
+  display:block;margin:0!important;padding:0!important;
+  font:500 14px/1.35 system-ui,-apple-system,sans-serif;
+  color:inherit;
+}
+#modalContent .android-back-tap-sensitivity-value{
+  display:block;flex:0 0 auto;
+  font:600 13px/1.25 system-ui,-apple-system,sans-serif;
+  color:var(--ui-accent);
+  font-variant-numeric:tabular-nums;
+}
+#modalContent .android-back-tap-sensitivity input[type="range"]{
+  -webkit-appearance:none!important;
+  appearance:none!important;
+  width:100%!important;
+  height:6px!important;
+  display:block!important;
+  margin:0!important;
+  padding:0!important;
+  border:0!important;
+  border-radius:999px!important;
+  background:linear-gradient(to right,
+    var(--ui-accent) 0,var(--ui-accent) var(--backtap-progress),
+    var(--ui-rule) var(--backtap-progress),var(--ui-rule) 100%)!important;
+  outline-offset:9px;
+  touch-action:pan-x;
+}
+#modalContent .android-back-tap-sensitivity input[type="range"]::-webkit-slider-thumb{
+  -webkit-appearance:none!important;
+  appearance:none!important;
+  width:23px!important;height:23px!important;
+  border-radius:50%!important;
+  border:3px solid var(--ui-bg)!important;
+  background:var(--ui-accent)!important;
+  box-shadow:0 1px 5px #0003,0 0 0 1px var(--ui-outline);
+}
+#modalContent .android-back-tap-sensitivity input[type="range"]::-moz-range-thumb{
+  width:17px;height:17px;
+  border-radius:50%;border:3px solid var(--ui-bg);
+  background:var(--ui-accent);
+  box-shadow:0 1px 5px #0003;
+}
+#modalContent .android-back-tap-sensitivity input[type="range"]:focus-visible{
+  outline:2px solid var(--ui-accent)!important;
+}
+#modalContent .android-back-tap-limits{
+  display:flex;justify-content:space-between;
+  align-items:center;gap:10px;margin:14px 0 0;
+  font:400 11px/1.35 system-ui,-apple-system,sans-serif;
+  color:var(--ui-ink);opacity:.62;
+}

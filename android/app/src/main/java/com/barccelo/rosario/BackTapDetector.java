@@ -29,7 +29,7 @@ final class BackTapDetector implements SensorEventListener {
     private boolean praying;
     private boolean listening;
     private boolean peakLatched;
-    private int sensitivity = 1;
+    private volatile int sensitivity = 5;
     private long firstTapAt;
     private long lastPeakAt;
     private long cooldownUntil;
@@ -52,7 +52,7 @@ final class BackTapDetector implements SensorEventListener {
 
     void configure(boolean active, int level) {
         enabled = active;
-        sensitivity = level == 2 ? 2 : 1;
+        sensitivity = Math.max(1, Math.min(10, level));
         refresh();
     }
 
@@ -110,12 +110,17 @@ final class BackTapDetector implements SensorEventListener {
         }
         final float strength = Math.abs(z);
         final float lateral = (float) Math.hypot(x, y);
-        final float threshold = sensitivity == 2 ? 5.3f : 8.1f;
-
-        // Un golpe trasero produce un impulso mayormente perpendicular
-        // a la pantalla; los giros y sacudidas laterales no deben avanzar.
+        // Diez posiciones REALES de sensibilidad: cada paso reduce
+        // el umbral de aceleración (m/s²). Nivel 1: golpe más fuerte;
+        // nivel 10: detecta golpes más suaves. Los filtros de movimiento
+        // lateral se relajan ligeramente, sin desactivarse.
+        final int level = sensitivity;
+        final float threshold = 10.2f - (level - 1) * 0.88f;
+        final float perpendicularRatio = 1.18f - (level - 1) * 0.024f;
+        final float lateralLimit = 15f + (level - 1) * 0.3f;
         boolean peak = strength >= threshold &&
-                strength > lateral * 1.15f && lateral < 15f && strength < 48f;
+                strength > lateral * perpendicularRatio &&
+                lateral < lateralLimit && strength < 48f;
         if (!peak) {
             if (strength < threshold * .50f) peakLatched = false;
             return;

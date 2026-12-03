@@ -51,6 +51,7 @@ public final class MainActivity extends Activity {
     private static final String BACK_TAP_PREFERENCES = "rosario_back_tap";
     private static final String BACK_TAP_ENABLED = "enabled";
     private static final String BACK_TAP_SENSITIVITY = "sensitivity";
+    private static final String BACK_TAP_SCALE_V2 = "sensitivity_scale_v2";
     private volatile boolean prayerActive = false;
     private volatile boolean upIsSystem = false;
     private volatile boolean downIsSystem = false;
@@ -141,6 +142,20 @@ public final class MainActivity extends Activity {
         }, "Rosario-GitHub-Updates").start();
     }
 
+    // Migrar la preferencia anterior (1 Normal, 2 Alta) a la
+    // escala real de 10 niveles, una sola vez. No reinterpretar después
+    // las preferencias 1 y 2 introducidas por el nuevo deslizador.
+    private int storedBackTapSensitivity() {
+        SharedPreferences p=getSharedPreferences(BACK_TAP_PREFERENCES,MODE_PRIVATE);
+        int level=p.getInt(BACK_TAP_SENSITIVITY,1);
+        if (!p.getBoolean(BACK_TAP_SCALE_V2,false)) {
+            level=level==2?8:5;
+            p.edit().putInt(BACK_TAP_SENSITIVITY,level)
+                .putBoolean(BACK_TAP_SCALE_V2,true).apply();
+        }
+        return Math.max(1,Math.min(10,level));
+    }
+
     // Los patrones de un pulso se reproducen con un único tramo
     // continuo de vibración. Nunca insertar una pausa artificial: algunos
     // motores interpretan incluso 8 ms de silencio como dos pulsos.
@@ -159,16 +174,17 @@ public final class MainActivity extends Activity {
         public String getBackTapSettings() {
             SharedPreferences p=getSharedPreferences(BACK_TAP_PREFERENCES,MODE_PRIVATE);
             return (p.getBoolean(BACK_TAP_ENABLED,false)?"1":"0")+"|"+
-                p.getInt(BACK_TAP_SENSITIVITY,1)+"|"+
+                storedBackTapSensitivity()+"|"+
                 (backTapDetector!=null&&backTapDetector.available()?"1":"0");
         }
 
         @JavascriptInterface
         public void configureBackTap(boolean active, int sensitivity) {
-            final int level=sensitivity==2?2:1;
+            final int level=Math.max(1,Math.min(10,sensitivity));
             getSharedPreferences(BACK_TAP_PREFERENCES,MODE_PRIVATE).edit()
                 .putBoolean(BACK_TAP_ENABLED,active)
                 .putInt(BACK_TAP_SENSITIVITY,level)
+                .putBoolean(BACK_TAP_SCALE_V2,true)
                 .apply();
             runOnUiThread(() -> {
                 if (backTapDetector != null) backTapDetector.configure(active,level);
@@ -633,7 +649,7 @@ public final class MainActivity extends Activity {
             BACK_TAP_PREFERENCES,MODE_PRIVATE);
         backTapDetector.configure(
             backTapPreferences.getBoolean(BACK_TAP_ENABLED,false),
-            backTapPreferences.getInt(BACK_TAP_SENSITIVITY,1));
+            storedBackTapSensitivity());
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.rgb(32, 41, 36));
