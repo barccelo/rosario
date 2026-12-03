@@ -156,6 +156,20 @@ public final class MainActivity extends Activity {
         return Math.max(1,Math.min(10,level));
     }
 
+    // Eventos de calibración disponibles para la pantalla de Ajustes.
+    // JavaScript sólo presenta el asistente; los sensores y el modelo
+    // permanecen en la APK, también sin conexión a Internet.
+    private void sendBackTapCalibration(String type,int completed,int total,String message){
+        final String javascript=
+            "window.rosarioBackTapCalibrationEvent&&"+
+            "window.rosarioBackTapCalibrationEvent("+
+            JSONObject.quote(type)+","+completed+","+total+","+
+            JSONObject.quote(message)+")";
+        runOnUiThread(()->{
+            if(webView!=null&&!isFinishing())webView.evaluateJavascript(javascript,null);
+        });
+    }
+
     // Los patrones de un pulso se reproducen con un único tramo
     // continuo de vibración. Nunca insertar una pausa artificial: algunos
     // motores interpretan incluso 8 ms de silencio como dos pulsos.
@@ -175,7 +189,8 @@ public final class MainActivity extends Activity {
             SharedPreferences p=getSharedPreferences(BACK_TAP_PREFERENCES,MODE_PRIVATE);
             return (p.getBoolean(BACK_TAP_ENABLED,false)?"1":"0")+"|"+
                 storedBackTapSensitivity()+"|"+
-                (backTapDetector!=null&&backTapDetector.available()?"1":"0");
+                (backTapDetector!=null&&backTapDetector.available()?"1":"0")+"|"+
+                (backTapDetector!=null&&backTapDetector.hasProfile()?"1":"0");
         }
 
         @JavascriptInterface
@@ -188,6 +203,27 @@ public final class MainActivity extends Activity {
                 .apply();
             runOnUiThread(() -> {
                 if (backTapDetector != null) backTapDetector.configure(active,level);
+            });
+        }
+
+        @JavascriptInterface
+        public void beginBackTapCalibration() {
+            runOnUiThread(()->{
+                if(backTapDetector!=null)backTapDetector.beginCalibration();
+            });
+        }
+
+        @JavascriptInterface
+        public void captureBackTapCalibration() {
+            runOnUiThread(()->{
+                if(backTapDetector!=null)backTapDetector.captureCalibrationSample();
+            });
+        }
+
+        @JavascriptInterface
+        public void cancelBackTapCalibration() {
+            runOnUiThread(()->{
+                if(backTapDetector!=null)backTapDetector.cancelCalibration();
             });
         }
 
@@ -644,7 +680,7 @@ public final class MainActivity extends Activity {
                 webView.evaluateJavascript(
                     "window.rosarioBackTapAdvance&&window.rosarioBackTapAdvance()",null);
             }
-        });
+        },this::sendBackTapCalibration);
         SharedPreferences backTapPreferences=getSharedPreferences(
             BACK_TAP_PREFERENCES,MODE_PRIVATE);
         backTapDetector.configure(

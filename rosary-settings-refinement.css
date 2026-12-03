@@ -483,3 +483,130 @@
 #modalContent .android-back-tap-limits{
   margin-top:9px!important;
 }
+
+/* Aprendizaje guiado · Android. Mantener la escala, tarjetas y textos
+   dentro del sistema visual de Rosario; sin ventanas nativas externas. */
+#modalContent .android-backtap-status{
+  display:flex!important;
+  align-items:center!important;
+  gap:9px!important;
+  margin:16px 2px 9px!important;
+  padding:0!important;
+  color:var(--ui-ink);
+  font:500 13px/1.35 system-ui,-apple-system,sans-serif;
+  opacity:.75;
+}
+#modalContent .android-backtap-status-dot{
+  display:block!important;
+  flex:0 0 8px!important;
+  width:8px!important;height:8px!important;
+  border-radius:50%!important;
+  background:var(--ui-outline,#aaa)!important;
+}
+#modalContent .android-backtap-status.is-ready{
+  opacity:1!important;
+}
+#modalContent .android-backtap-status.is-ready .android-backtap-status-dot{
+  background:var(--ui-accent)!important;
+}
+#modalContent button.android-backtap-calibrate-button{
+  display:block!important;
+  width:100%!important;
+  min-height:47px!important;
+  margin:0!important;
+  padding:11px 15px!important;
+  border:1px solid var(--ui-outline)!important;
+  border-radius:13px!important;
+  background:var(--ui-surface)!important;
+  color:var(--ui-accent)!important;
+  font:600 14px/1.3 system-ui,-apple-system,sans-serif!important;
+  text-align:center!important;
+}
+#modalContent button.android-backtap-calibrate-button:disabled{
+  opacity:.45!important;
+}
+#modalContent .android-backtap-calibration{
+  display:block!important;
+  margin:13px 0 0!important;
+  padding:16px 14px 14px!important;
+  border:1px solid var(--ui-outline)!important;
+  border-radius:15px!important;
+  background:var(--ui-surface)!important;
+  color:var(--ui-ink)!important;
+  overflow:visible!important;
+}
+#modalContent .android-backtap-calibration[hidden]{
+  display:none!important;
+}
+#modalContent .android-backtap-step{
+  margin:0 0 11px!important;
+  font:600 14px/1.3 system-ui,-apple-system,sans-serif!important;
+  color:var(--ui-ink)!important;
+}
+#modalContent .android-backtap-progress{
+  height:4px!important;
+  width:100%!important;
+  background:var(--ui-rule,#aaa4)!important;
+  border-radius:999px!important;
+  overflow:hidden!important;
+  margin:0 0 14px!important;
+}
+#modalContent .android-backtap-progress span{
+  display:block!important;
+  height:100%!important;
+  border-radius:999px!important;
+  background:var(--ui-accent)!important;
+  transition:width .18s ease;
+}
+#modalContent .android-backtap-instruction{
+  margin:0 0 10px!important;
+  color:var(--ui-ink)!important;
+  font:400 13px/1.5 system-ui,-apple-system,sans-serif!important;
+}
+#modalContent .android-backtap-feedback{
+  min-height:19px!important;
+  margin:0 0 12px!important;
+  font:400 12px/1.45 system-ui,-apple-system,sans-serif!important;
+  color:var(--ui-accent)!important;
+}
+#modalContent .android-backtap-cal-actions{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) auto!important;
+  align-items:stretch!important;
+  gap:9px!important;
+  width:100%!important;
+  padding:0!important;margin:0!important;
+}
+#modalContent .android-backtap-cal-actions button{
+  margin:0!important;
+  min-height:46px!important;
+  min-width:0!important;
+  border-radius:11px!important;
+  padding:10px 12px!important;
+  font:600 13px/1.3 system-ui,-apple-system,sans-serif!important;
+}
+#modalContent button.android-backtap-capture{
+  border:1px solid var(--ui-accent)!important;
+  background:var(--ui-accent)!important;
+  color:var(--ui-bg)!important;
+}
+#modalContent button.android-backtap-cancel{
+  border:1px solid var(--ui-outline)!important;
+  background:transparent!important;
+  color:var(--ui-ink)!important;
+}
+#modalContent .android-backtap-cal-actions button:disabled{
+  opacity:.45!important;
+}
+@media(max-width:350px){
+  #modalContent .android-backtap-calibration{
+    padding:13px 11px 11px!important;
+  }
+  #modalContent .android-backtap-cal-actions{
+    gap:6px!important;
+  }
+  #modalContent .android-backtap-cal-actions button{
+    padding:9px 8px!important;
+    font-size:12px!important;
+  }
+}

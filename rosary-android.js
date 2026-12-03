@@ -41,12 +41,13 @@
   // La APK detecta los golpes con sus propios sensores. Android/Good
   // Lock no envían sus gestos al navegador y Rosario no puede cambiar
   // la acción global configurada en RegiStar.
-  let backTapAvailable=false,backTapEnabled=false,backTapSensitivity=5;
+  let backTapAvailable=false,backTapEnabled=false,backTapSensitivity=5,backTapCalibrated=false;
   try{
-    const [active,level,available]=String(
+    const [active,level,available,calibrated]=String(
       window.RosarioAndroid.getBackTapSettings()).split('|');
     backTapAvailable=available==='1';
     backTapEnabled=active==='1'&&backTapAvailable;
+    backTapCalibrated=calibrated==='1';
     backTapSensitivity=Math.min(10,Math.max(1,parseInt(level,10)||5));
   }catch{}
   window.rosarioBackTapAdvance=()=>{
@@ -196,7 +197,150 @@
     gestureEnabled.addEventListener('change',updateGesture);
     sensitivity.addEventListener('input',updateGesture);
     syncSensitivityUI();
-    gesture.append(gestureTitle,gestureRow,sensitivityRow);
+
+    // Calibración REAL: seis dobles toques, dos muestras de movimiento
+    // sin golpes y dos dobles toques de comprobación. La medición es
+    // nativa y no depende del detector anterior, que podía fallar.
+    const calibrationStatus=document.createElement('div');
+    calibrationStatus.className='android-backtap-status';
+    calibrationStatus.setAttribute('role','status');
+    const statusDot=document.createElement('span');
+    statusDot.className='android-backtap-status-dot';
+    statusDot.setAttribute('aria-hidden','true');
+    const statusText=document.createElement('span');
+    calibrationStatus.append(statusDot,statusText);
+    const calibrateButton=document.createElement('button');
+    calibrateButton.type='button';
+    calibrateButton.className='android-backtap-calibrate-button';
+    calibrateButton.disabled=!backTapAvailable;
+    const wizard=document.createElement('section');
+    wizard.className='android-backtap-calibration';
+    wizard.hidden=true;
+    const stepLabel=document.createElement('div');
+    stepLabel.className='android-backtap-step';
+    const progressTrack=document.createElement('div');
+    progressTrack.className='android-backtap-progress';
+    const progressFill=document.createElement('span');
+    progressTrack.append(progressFill);
+    const instruction=document.createElement('p');
+    instruction.className='android-backtap-instruction';
+    const feedback=document.createElement('p');
+    feedback.className='android-backtap-feedback';
+    feedback.setAttribute('aria-live','polite');
+    const actionRow=document.createElement('div');
+    actionRow.className='android-backtap-cal-actions';
+    const captureButton=document.createElement('button');
+    captureButton.type='button';
+    captureButton.className='android-backtap-capture';
+    captureButton.textContent='Registrar muestra';
+    const cancelButton=document.createElement('button');
+    cancelButton.type='button';
+    cancelButton.className='android-backtap-cancel';
+    cancelButton.textContent='Cancelar';
+    actionRow.append(captureButton,cancelButton);
+    wizard.append(stepLabel,progressTrack,instruction,feedback,actionRow);
+    let calibrating=false,calibrationCompleted=0;
+    const instructionFor=completed=>{
+      if(completed<6)return 'Sujeta el teléfono como cuando rezas y da un doble toque detrás. Repite el mismo gesto en cada muestra.';
+      if(completed<8)return 'Mueve el teléfono como lo haces normalmente, SIN golpearlo. Esto ayuda a rechazar avances accidentales.';
+      return 'Prueba el doble toque nuevamente. Debe coincidir con el patrón aprendido antes de activarlo.';
+    };
+    const stepFor=completed=>{
+      if(completed<6)return 'Aprender tus toques · '+(completed+1)+' de 6';
+      if(completed<8)return 'Distinguir movimientos · '+(completed-5)+' de 2';
+      return 'Comprobar el patrón · '+(completed-7)+' de 2';
+    };
+    const refreshCalibrated=()=>{
+      statusText.textContent=backTapCalibrated?
+        'Calibración guardada':'Calibración pendiente';
+      calibrationStatus.classList.toggle('is-ready',backTapCalibrated);
+      calibrateButton.textContent=backTapCalibrated?
+        'Volver a calibrar':'Calibrar mis toques';
+      gestureEnabled.disabled=!backTapAvailable||calibrating;
+      sensitivity.disabled=!backTapAvailable||!backTapEnabled||calibrating;
+    };
+    const displayStep=completed=>{
+      calibrationCompleted=Math.max(0,Math.min(10,completed));
+      stepLabel.textContent=stepFor(calibrationCompleted);
+      progressFill.style.width=(calibrationCompleted*10)+'%';
+      instruction.textContent=instructionFor(calibrationCompleted);
+      captureButton.textContent=calibrationCompleted>=6&&calibrationCompleted<8?
+        'Registrar movimiento':'Registrar doble toque';
+      captureButton.disabled=false;
+      cancelButton.disabled=false;
+    };
+    window.rosarioBackTapCalibrationEvent=(event,done,total,message)=>{
+      const count=Math.max(0,Math.min(10,Number(done)||0));
+      if(event==='complete'){
+        calibrating=false;
+        backTapCalibrated=true;
+        backTapEnabled=true;
+        gestureEnabled.checked=true;
+        wizard.hidden=true;
+        feedback.textContent='';
+        refreshCalibrated();
+        return;
+      }
+      if(event==='cancelled'||event==='unavailable'){
+        calibrating=false;
+        wizard.hidden=true;
+        refreshCalibrated();
+        return;
+      }
+      calibrating=true;
+      wizard.hidden=false;
+      refreshCalibrated();
+      if(event==='prepare'||event==='recording'){
+        captureButton.disabled=true;
+        cancelButton.disabled=true;
+        if(event==='recording'){
+          stepLabel.textContent='Registrando · '+stepFor(count);
+        }
+      }else{
+        displayStep(count);
+      }
+      feedback.textContent=message||'';
+      if(event==='retry'||event==='restart'){
+        wizard.classList.remove('is-success');
+      }
+    };
+    calibrateButton.addEventListener('click',()=>{
+      if(calibrating)return;
+      calibrating=true;
+      wizard.hidden=false;
+      displayStep(0);
+      feedback.textContent='Se recogerán 6 dobles toques, 2 movimientos sin golpes y 2 pruebas finales. La aplicación no avanzará durante este proceso.';
+      refreshCalibrated();
+      try{
+        window.RosarioAndroid.beginBackTapCalibration();
+      }catch{
+        calibrating=false;wizard.hidden=true;refreshCalibrated();
+      }
+    });
+    captureButton.addEventListener('click',()=>{
+      if(!calibrating)return;
+      captureButton.disabled=true;
+      cancelButton.disabled=true;
+      try{window.RosarioAndroid.captureBackTapCalibration();}
+      catch{captureButton.disabled=false;cancelButton.disabled=false;}
+    });
+    cancelButton.addEventListener('click',()=>{
+      if(!calibrating)return;
+      window.RosarioAndroid.cancelBackTapCalibration();
+      calibrating=false;wizard.hidden=true;
+      refreshCalibrated();
+    });
+    const modal=document.getElementById('modal');
+    modal?.addEventListener('close',()=>{
+      if(calibrating){
+        try{window.RosarioAndroid.cancelBackTapCalibration();}catch{}
+      }
+      if(window.rosarioBackTapCalibrationEvent)
+        window.rosarioBackTapCalibrationEvent=null;
+    },{once:true});
+    refreshCalibrated();
+    gesture.append(gestureTitle,gestureRow,sensitivityRow,
+      calibrationStatus,calibrateButton,wizard);
     root.append(gesture);
 
     const reminder=document.createElement('fieldset');
