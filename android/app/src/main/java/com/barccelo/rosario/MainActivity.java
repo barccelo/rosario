@@ -47,6 +47,10 @@ public final class MainActivity extends Activity {
     private static final String ROOT =
             "https://appassets.androidplatform.net/assets/www/index.html";
     private WebView webView;
+    private BackTapDetector backTapDetector;
+    private static final String BACK_TAP_PREFERENCES = "rosario_back_tap";
+    private static final String BACK_TAP_ENABLED = "enabled";
+    private static final String BACK_TAP_SENSITIVITY = "sensitivity";
     private volatile boolean prayerActive = false;
     private volatile boolean upIsSystem = false;
     private volatile boolean downIsSystem = false;
@@ -145,6 +149,30 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void setPrayerActive(boolean active) {
             prayerActive = active;
+            runOnUiThread(() -> {
+                if (backTapDetector != null) backTapDetector.setPraying(active);
+            });
+        }
+
+        // Exclusivo de APK: el navegador no instala ni lee sensores.
+        @JavascriptInterface
+        public String getBackTapSettings() {
+            SharedPreferences p=getSharedPreferences(BACK_TAP_PREFERENCES,MODE_PRIVATE);
+            return (p.getBoolean(BACK_TAP_ENABLED,false)?"1":"0")+"|"+
+                p.getInt(BACK_TAP_SENSITIVITY,1)+"|"+
+                (backTapDetector!=null&&backTapDetector.available()?"1":"0");
+        }
+
+        @JavascriptInterface
+        public void configureBackTap(boolean active, int sensitivity) {
+            final int level=sensitivity==2?2:1;
+            getSharedPreferences(BACK_TAP_PREFERENCES,MODE_PRIVATE).edit()
+                .putBoolean(BACK_TAP_ENABLED,active)
+                .putInt(BACK_TAP_SENSITIVITY,level)
+                .apply();
+            runOnUiThread(() -> {
+                if (backTapDetector != null) backTapDetector.configure(active,level);
+            });
         }
 
         @JavascriptInterface
@@ -594,6 +622,19 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
 
+        // El sensor escucha únicamente con Rosario visible y rezando.
+        backTapDetector=new BackTapDetector(this,()->{
+            if (webView != null && prayerActive && !isFinishing()) {
+                webView.evaluateJavascript(
+                    "window.rosarioBackTapAdvance&&window.rosarioBackTapAdvance()",null);
+            }
+        });
+        SharedPreferences backTapPreferences=getSharedPreferences(
+            BACK_TAP_PREFERENCES,MODE_PRIVATE);
+        backTapDetector.configure(
+            backTapPreferences.getBoolean(BACK_TAP_ENABLED,false),
+            backTapPreferences.getInt(BACK_TAP_SENSITIVITY,1));
+
         webView = new WebView(this);
         webView.setBackgroundColor(Color.rgb(32, 41, 36));
         // Prevent Android 12+ edge stretch from visually spreading bead columns.
@@ -673,6 +714,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (backTapDetector != null) backTapDetector.setForeground(true);
         // El permiso se puede conceder o revocar en Ajustes de Android.
         // Reprogramar con la modalidad disponible al regresar a Rosario.
         if (webView != null) {
@@ -693,8 +735,15 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        if (backTapDetector != null) backTapDetector.setForeground(false);
+        super.onPause();
+    }
+
+    @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (backTapDetector != null) backTapDetector.setFocused(hasFocus);
         // Los diálogos del sistema y el cambio de aplicación pueden
         // devolver las barras: restaurarlas sólo si sigue activado el
         // modo inmersivo elegido por el usuario.
@@ -747,6 +796,10 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         prayerActive = false;
+        if (backTapDetector != null) {
+            backTapDetector.close();
+            backTapDetector = null;
+        }
         if (webView != null) {
             webView.destroy();
             webView = null;

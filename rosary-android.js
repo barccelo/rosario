@@ -38,6 +38,30 @@
   }
   syncKeys();
 
+  // La APK detecta los golpes con sus propios sensores. Android/Good
+  // Lock no envían sus gestos al navegador y Rosario no puede cambiar
+  // la acción global configurada en RegiStar.
+  let backTapAvailable=false,backTapEnabled=false,backTapSensitivity=1;
+  try{
+    const [active,level,available]=String(
+      window.RosarioAndroid.getBackTapSettings()).split('|');
+    backTapAvailable=available==='1';
+    backTapEnabled=active==='1'&&backTapAvailable;
+    backTapSensitivity=level==='2'?2:1;
+  }catch{}
+  window.rosarioBackTapAdvance=()=>{
+    if(document.hidden||document.getElementById('modal')?.open)return false;
+    const pouch=document.querySelector('.rosario-pouch-layer');
+    if(pouch&&!pouch.hidden)return false;
+    if(typeof advance!=='function')return false;
+    if(state.index<steps.length){
+      advance();
+      return true;
+    }
+    window.rosarioPouchFinish?.();
+    return true;
+  };
+
   const exactAllowed=()=>{
     try{return Boolean(window.RosarioAndroid.canScheduleExactReminder());}
     catch{return false;}
@@ -95,6 +119,54 @@
     if(!host || host.querySelector('.android-native-settings'))return;
     const root=document.createElement('section');
     root.className='android-native-settings';
+
+    const gesture=document.createElement('fieldset');
+    gesture.className='android-back-tap-setting';
+    const gestureTitle=document.createElement('legend');
+    gestureTitle.textContent='Doble toque trasero';
+    const gestureRow=document.createElement('label');
+    gestureRow.className='android-setting-row';
+    const gestureLabel=document.createElement('span');
+    gestureLabel.textContent='Avanzar a la siguiente oración';
+    const gestureEnabled=document.createElement('input');
+    gestureEnabled.type='checkbox';
+    gestureEnabled.checked=backTapEnabled;
+    gestureEnabled.disabled=!backTapAvailable;
+    gestureEnabled.setAttribute('aria-label','Doble toque trasero para avanzar');
+    gestureRow.append(gestureLabel,gestureEnabled);
+
+    const sensitivityRow=document.createElement('label');
+    sensitivityRow.className='android-setting-row';
+    const sensitivityLabel=document.createElement('span');
+    sensitivityLabel.textContent='Sensibilidad';
+    const sensitivity=document.createElement('select');
+    [['1','Normal'],['2','Alta']].forEach(([value,text])=>{
+      const option=document.createElement('option');
+      option.value=value;option.textContent=text;
+      sensitivity.append(option);
+    });
+    sensitivity.value=String(backTapSensitivity);
+    sensitivity.disabled=!backTapAvailable||!backTapEnabled;
+    sensitivity.setAttribute('aria-label','Sensibilidad del doble toque trasero');
+    sensitivityRow.append(sensitivityLabel,sensitivity);
+    const gestureHint=document.createElement('p');
+    gestureHint.className='android-back-tap-hint';
+    gestureHint.textContent=backTapAvailable
+      ?'Solo funciona mientras Rosario esté abierto y en la oración. Para evitar que Good Lock ejecute también tu otra acción, desactiva temporalmente Back-Tap de RegiStar con una rutina de Samsung al abrir Rosario.'
+      :'Este teléfono no dispone de un sensor de movimiento compatible.';
+    const updateGesture=()=>{
+      backTapEnabled=gestureEnabled.checked;
+      backTapSensitivity=Number(sensitivity.value)===2?2:1;
+      sensitivity.disabled=!backTapEnabled||!backTapAvailable;
+      try{
+        window.RosarioAndroid.configureBackTap(
+          backTapEnabled,backTapSensitivity);
+      }catch{}
+    };
+    gestureEnabled.addEventListener('change',updateGesture);
+    sensitivity.addEventListener('change',updateGesture);
+    gesture.append(gestureTitle,gestureRow,sensitivityRow,gestureHint);
+    root.append(gesture);
 
     const reminder=document.createElement('fieldset');
     reminder.className='android-reminder';
